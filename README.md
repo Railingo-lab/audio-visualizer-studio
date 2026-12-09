@@ -10,7 +10,7 @@ Turn your music and pictures into a music visualizer video, right in your browse
 - Beat zoom, audio-reactive screen shake, glow, colour modes, title and artist text, progress bar.
 - Ready-made looks, Shuffle, and your own saved looks.
 - A Green screen mode for keying the visualizer over other footage in a video editor.
-- Export to MP4 (or WebM) at 480p, 720p or 1080p, in landscape 16:9, vertical 9:16 (Shorts, TikTok) or square, at 30 or 60 fps.
+- Export to MP4 (or WebM) at 480p, 720p, 1080p, 1440p or 4K, in landscape 16:9, vertical 9:16 (Shorts, TikTok) or square, at 30 or 60 fps.
 
 ## How to use it
 1. Load a song (an audio file, or a video file to use its sound), and a picture if you want one. You can also drag files onto the screen.

@@ -133,7 +133,7 @@ const SCHEMA=[
  {k:'tcol',l:'Text colour',t:'col',d:'#ffffff'},
  {k:'prog',l:'Progress bar',t:'chk',d:true},
  ['Video export'],
- {k:'resQ',l:'Resolution',t:'sel',o:{480:'480p',720:'720p',1080:'1080p (Full HD)'},d:'1080'},
+ {k:'resQ',l:'Resolution',t:'sel',o:{480:'480p',720:'720p',1080:'1080p (Full HD)',1440:'1440p (2K)',2160:'2160p (4K, needs a strong PC)'},d:'1080'},
  {k:'shape',l:'Shape',t:'sel',o:{wide:'Landscape 16:9 (YouTube)',tall:'Vertical 9:16 (Shorts, TikTok)',square:'Square 1:1'},d:'wide'},
  {k:'fps',l:'Frame rate',t:'sel',o:{30:'30 fps',60:'60 fps'},d:'60'},
  {k:'quality',l:'Video quality',t:'sel',o:{1:'Standard (smaller file)',1.7:'High',2.6:'Maximum (big file)'},d:'1.7'},
@@ -390,7 +390,7 @@ async function exportVideo(){
  const mime=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
  if(!mime)return say('This browser cannot record video. Use Chrome or Edge.');
  const stream=new MediaStream([...cv.captureStream(+S.fps).getVideoTracks(),...recDest.stream.getAudioTracks()]);
- rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.round(({480:2.5,720:5,1080:8}[S.resQ]||8)*(S.fps==60?1.5:1)*S.quality*1e6),audioBitsPerSecond:320000});
+ rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.round(({480:2.5,720:5,1080:8,1440:14,2160:30}[S.resQ]||8)*(S.fps==60?1.5:1)*S.quality*1e6),audioBitsPerSecond:320000});
  const chunks=[];cancelled=false;rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
  rec.onstop=()=>{recording=false;mon.gain.value=1;setBusy(false);
   if(cancelled)return say('Export cancelled.');
