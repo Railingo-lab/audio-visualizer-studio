@@ -253,6 +253,7 @@ function buildMap(){const n=S.bars,sr=ac?ac.sampleRate:48000,hz=sr/4096,lo=35,hi
  for(let i=0;i<n;i++){const a=lo*Math.pow(hi/lo,i/n),b=lo*Math.pow(hi/lo,(i+1)/n);const x=Math.floor(a/hz);map.push([x,Math.max(x+1,Math.floor(b/hz))])}}
 let d=new Float32Array(96),bass=0,P=[],kick=0,eAvg=0;
 function analyse(t,f){const n=S.bars;if(d.length!==n)d=new Float32Array(n);
+ if(audio.src&&!an){for(let i=0;i<n;i++)d[i]=Math.max(0,d[i]-S.fall*f);bass*=.9;return} // song loaded, audio engine not started yet
  if(!audio.src){for(let i=0;i<n;i++)d[i]=.18+.14*Math.sin(t/700+i*.22)+.08*Math.sin(t/310-i*.5);for(let i=0;i<wave.length;i++)wave[i]=128+40*Math.sin(i/60+t/200)*Math.sin(t/900);bass=.3+.25*Math.sin(t/450);return}
  an.getByteFrequencyData(freq);an.getByteTimeDomainData(wave);
  for(let i=0;i<n;i++){const[a,b]=map[i];let m=0;for(let j=a;j<b;j++)if(freq[j]>m)m=freq[j];
@@ -304,6 +305,10 @@ const DRAW={
 // ---- frame ----
 let last=performance.now(),recording=false;
 function frame(t){
+ requestAnimationFrame(frame); // schedule first so one bad frame can never stop the loop
+ try{draw(t)}catch(e){console.error(e)}
+}
+function draw(t){
  const f=Math.min(3,(t-last)/16.67);last=t;T=t/1000;hue=(hue+.3*f)%360;
  gifClock+=f*16.67*S.gifSpeed*(1+bass*S.gifBeat*3);
  if(bgAnim){const fr=animFrame(bgAnim);if(fr!==bgImg){bgImg=fr;buildBg()}}
@@ -331,7 +336,6 @@ function frame(t){
  drawText();
  if(S.prog&&audio.duration){ctx.fillStyle=col(0,1,.9);ctx.fillRect(0,H-6*k,W*audio.currentTime/audio.duration,6*k)}
  updateTransport();
- requestAnimationFrame(frame);
 }
 function drawText(){if(!S.title&&!S.artist)return;const m=U*.06,big=U*.055,sm=U*.032,top=S.tpos[0]==='t',centre=S.tpos[1]==='c';
  ctx.save();ctx.fillStyle=S.tcol;ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=12*k;ctx.textAlign=centre?'center':'left';const x=centre?W/2:m;
