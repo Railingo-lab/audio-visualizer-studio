@@ -1,0 +1,22 @@
+# Audio Visualizer Studio
+
+Turn your music and pictures into a music visualizer video, right in your browser. Nothing is uploaded: your files stay on your computer.
+
+**Use it:** https://railingo-lab.github.io/audio-visualizer-studio/
+
+## What it does
+- 10 visualizer styles (bars, mirror bars, smooth line, waveform, circle bars, circle wave, particles, LED dots, rings, blob). You can stack any two.
+- Background picture and centre picture, including animated GIFs that can speed up on the beat.
+- Beat zoom, audio-reactive screen shake, glow, colour modes, title and artist text, progress bar.
+- Ready-made looks, Shuffle, and your own saved looks.
+- A Green screen mode for keying the visualizer over other footage in a video editor.
+- Export to MP4 (or WebM) at sizes from 720p to 4K, including vertical 1080 × 1920 for Shorts and TikTok.
+
+## How to use it
+1. Load a song (an audio file, or a video file to use its sound), and a picture if you want one. You can also drag files onto the screen.
+2. Pick a look and adjust the settings.
+3. Press **Export video**. It records in real time, so keep the tab open and in front until it finishes. The video lands in your Downloads folder.
+
+Works best in Chrome or Edge. Animated GIFs need Chrome or Edge.
+
+You can also download `index.html` and open it straight from your computer; it works offline.
