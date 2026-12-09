@@ -133,9 +133,10 @@ const SCHEMA=[
  {k:'tcol',l:'Text colour',t:'col',d:'#ffffff'},
  {k:'prog',l:'Progress bar',t:'chk',d:true},
  ['Video export'],
- {k:'res',l:'Video size',t:'sel',o:{'1920x1080':'1920 × 1080 (YouTube)','1080x1920':'1080 × 1920 (Shorts, TikTok)','1080x1080':'1080 × 1080 (square)','1280x720':'1280 × 720','2560x1440':'2560 × 1440','3840x2160':'3840 × 2160 (4K, needs a strong PC)'},d:'1920x1080'},
+ {k:'resQ',l:'Resolution',t:'sel',o:{480:'480p',720:'720p',1080:'1080p (Full HD)'},d:'1080'},
+ {k:'shape',l:'Shape',t:'sel',o:{wide:'Landscape 16:9 (YouTube)',tall:'Vertical 9:16 (Shorts, TikTok)',square:'Square 1:1'},d:'wide'},
  {k:'fps',l:'Frame rate',t:'sel',o:{30:'30 fps',60:'60 fps'},d:'60'},
- {k:'quality',l:'Quality (Mbps)',t:'rng',min:4,max:50,step:1,d:20},
+ {k:'quality',l:'Video quality',t:'sel',o:{1:'Standard (smaller file)',1.7:'High',2.6:'Maximum (big file)'},d:'1.7'},
  {k:'mute',l:'Mute speakers while exporting',t:'chk',d:false},
 ];
 const FIELDS=SCHEMA.filter(f=>!Array.isArray(f));
@@ -153,13 +154,14 @@ const PRESETS={
 };
 // Every look except Green screen starts from the defaults, so background, vignette and progress bar come back.
 // Text, export settings and screen shake are kept as you set them.
-const KEEP=['title','artist','font','tpos','tcol','res','fps','quality','mute','shake','shakeSrc','shakeThr','shakeRot'];
+const KEEP=['title','artist','font','tpos','tcol','resQ','shape','fps','quality','mute','shake','shakeSrc','shakeThr','shakeRot'];
 const LOOKBASE=Object.fromEntries(Object.entries(DEF).filter(([k])=>!KEEP.includes(k)));
 const OVERLAYS={'Green screen':1
 };
 const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 let S={...DEF,...store.get('av-settings',{})};
 if(!('shakeSrc' in store.get('av-settings',{})))S.shake=DEF.shake; // first run after screen shake was added: start with it on
+if(![1,1.7,2.6].includes(+S.quality))S.quality=DEF.quality; // older versions saved Mbps here
 let LOOKS=store.get('av-looks',{});
 
 // ---- controls ----
@@ -181,7 +183,7 @@ $('#controls').addEventListener('input',e=>{
  S[k]=f.t==='rng'?parseFloat(e.target.value):f.t==='chk'?e.target.checked:e.target.value;
  if(f.t==='rng')$('#o_'+k).textContent=fmtN(S[k]);
  if(k==='c1'||k==='c2'){C1=hex(S.c1);C2=hex(S.c2)}
- if(k==='res')setRes();
+ if(k==='resQ'||k==='shape')setRes();
  if(['useBg','bgc','fit','blur'].includes(k))buildBg();
  if(k==='smooth'&&an)an.smoothingTimeConstant=S.smooth;
  if(k==='bars')buildMap();
@@ -202,7 +204,7 @@ $('#presets').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;cons
 const isGreen=()=>S.bgc===PRESETS['Green screen'].bgc&&!S.useBg;
 const markGreen=()=>{const g=$('[data-p="Green screen"]');if(g){g.setAttribute('aria-pressed',isGreen());g.classList.toggle('on',isGreen())}};
 $('#mine').onclick=e=>{const del=e.target.closest('[data-del]');if(del){delete LOOKS[del.dataset.del];store.set('av-looks',LOOKS);renderLooks();return}
- const b=e.target.closest('[data-m]');if(b){const{title,artist,res,fps,quality,mute,...look}=LOOKS[b.dataset.m];S={...S,...look};applyAll()}};
+ const b=e.target.closest('[data-m]');if(b){const{title,artist,res,resQ,shape,fps,quality,mute,...look}=LOOKS[b.dataset.m];S={...S,...look};applyAll()}};
 $('#saveLook').onclick=()=>{const n=$('#lookName').value.trim();if(!n)return say('Type a name for the look first.');LOOKS[n]={...S};store.set('av-looks',LOOKS);$('#lookName').value='';renderLooks();say(`Saved look "${n}".`)};
 $('#reset').onclick=()=>{S={...DEF,title:S.title,artist:S.artist};applyAll()};
 $('#shuffle').onclick=()=>{const ks=Object.keys(STYLES),r=a=>a[Math.floor(Math.random()*a.length)],h=Math.random()*360;
@@ -223,7 +225,8 @@ function grad(c,xa,xb){const g=c.createLinearGradient(xa,0,xb,0);for(let i=0;i<=
 // ---- canvas ----
 const cv=$('#cv'),ctx=cv.getContext('2d'),layer=document.createElement('canvas'),lc=layer.getContext('2d'),bgc=document.createElement('canvas');
 let W,H,U,k,vigG;
-function setRes(){[W,H]=S.res.split('x').map(Number);for(const c of[cv,layer,bgc]){c.width=W;c.height=H}U=Math.min(W,H);k=U/1080;
+// 480p is 854 x 480 for 16:9; the short side is the chosen resolution
+function setRes(){const q=+S.resQ,long=Math.round(q*16/9/2)*2;[W,H]=S.shape==='tall'?[q,long]:S.shape==='square'?[q,q]:[long,q];for(const c of[cv,layer,bgc]){c.width=W;c.height=H}U=Math.min(W,H);k=U/1080;
  vigG=ctx.createRadialGradient(W/2,H/2,U*.35,W/2,H/2,Math.hypot(W,H)/2);vigG.addColorStop(0,'rgba(0,0,0,0)');vigG.addColorStop(1,'rgba(0,0,0,.6)');buildBg();fit()}
 function fit(){const st=$('#stage'),s=Math.min((st.clientWidth-20)/W,(st.clientHeight-20)/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px'}
 new ResizeObserver(fit).observe($('#stage'));
@@ -387,7 +390,7 @@ async function exportVideo(){
  const mime=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(m=>MediaRecorder.isTypeSupported(m));
  if(!mime)return say('This browser cannot record video. Use Chrome or Edge.');
  const stream=new MediaStream([...cv.captureStream(+S.fps).getVideoTracks(),...recDest.stream.getAudioTracks()]);
- rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:S.quality*1e6,audioBitsPerSecond:320000});
+ rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.round(({480:2.5,720:5,1080:8}[S.resQ]||8)*(S.fps==60?1.5:1)*S.quality*1e6),audioBitsPerSecond:320000});
  const chunks=[];cancelled=false;rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
  rec.onstop=()=>{recording=false;mon.gain.value=1;setBusy(false);
   if(cancelled)return say('Export cancelled.');
