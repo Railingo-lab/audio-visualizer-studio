@@ -184,6 +184,12 @@ const SCHEMA=[
  {k:'edge',l:'Bottom edge effect',t:'sel',o:{none:'None',fire:'Flames',waves:'Water waves'},d:'none'},
  {k:'edgeH',l:'Edge height',t:'rng',min:.15,max:1.2,step:.01,d:.45},
  {k:'edgeCol',l:'Edge colours',t:'sel',o:{natural:'Natural (fire orange, ocean blue)',look:'Use the look colours'},d:'natural'},
+ ['Rain on the window'],
+ {k:'rainAmt',l:'Drops on the glass (0 = off)',t:'rng',min:0,max:1,step:.01,d:0},
+ {k:'rainSize',l:'Drop size',t:'rng',min:.4,max:2.5,step:.05,d:1},
+ {k:'rainRun',l:'Big drops run down the glass',t:'chk',d:true},
+ {k:'rainBeat',l:'More drops land on the beat',t:'chk',d:true},
+ {k:'rainFog',l:'Misty glass',t:'rng',min:0,max:1,step:.01,d:0},
  ['Animated GIFs'],
  {k:'gifSpeed',l:'GIF speed',t:'rng',min:.1,max:3,step:.05,d:1},
  {k:'gifBeat',l:'Speed up on the beat',t:'rng',min:0,max:1,step:.01,d:0},
@@ -262,7 +268,7 @@ const PRESETS={
 // Every look except Green screen starts from the defaults, so background, vignette and progress bar come back.
 // Text, export settings and screen shake are kept as you set them.
 const KEEP=['title','artist','font','tpos','tcol','resQ','shape','fps','quality','mute','shake','shakeSrc','shakeThr','shakeRot',
- 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed','edge','edgeH','edgeCol','lyrLines','fgSize','fgX','fgY','fgPulse','fgGlow','fgGlowCol','fgFront'];
+ 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed','edge','edgeH','edgeCol','rainAmt','rainSize','rainRun','rainBeat','rainFog','lyrLines','fgSize','fgX','fgY','fgPulse','fgGlow','fgGlowCol','fgFront'];
 // the settings a look change during the song is allowed to switch
 const VISKEYS=['style','style2','cmode','c1','c2','glow','posY','size','width','thick','pulse','trail','trailZoom','trailSpin','pshape','pfrom','psize','pspin','coverShape','band1','band2'];
 const lookFrom=L=>Object.fromEntries(Object.entries(L).filter(([k])=>!KEEP.includes(k)&&k in DEF));
@@ -637,7 +643,7 @@ function drawCore(t){
   const[iw,ih]=dims(img),s=Math.min(iw,ih),B=1.2;if(s)ctx.drawImage(img,(iw-s)/2,(ih-s)/2,s,s,-B,-B,2*B,2*B);ctx.restore()}
  drawFg(f);drawEdge(f);
  ctx.restore();
- fadeStep();
+ fadeStep();drawRain(f);
  if(S.vig){ctx.fillStyle=vigG;ctx.fillRect(0,0,W,H)}
  if(flashA>.01){ctx.save();ctx.globalAlpha=Math.min(.7,flashA*.6);ctx.fillStyle=S.flashCol==='white'?'#fff':S.flashCol==='c1'?col(0):col(1);ctx.fillRect(0,0,W,H);ctx.restore()}
  drawText();drawLyrics();drawLogo();
@@ -655,6 +661,34 @@ function drawFg(f){
   ctx.save();if(S.fgGlow>0){ctx.shadowColor=S.fgGlowCol==='white'?'#fff':S.fgGlowCol==='c1'?S.c1:S.c2;ctx.shadowBlur=U*.035*S.fgGlow*(.25+bass*1.8*S.pulse+kick*.6);ctx.drawImage(fgImg,x,y,w,h)}
   ctx.drawImage(fgImg,x,y,w,h);ctx.restore()}}
  if(S.fgFront!=='none'&&DRAW[S.fgFront]){const kP=P,kB=BUB;P=PF;BUB=BF;ctx.save();try{DRAW[S.fgFront](ctx,f)}finally{ctx.restore();PF=P;BF=BUB;P=kP;BUB=kB}}}
+// rain on the window: each drop is a little lens showing the scene behind it upside down;
+// big drops run down, swallow the small ones in their way and leave a trail of droplets
+let DROPS=[];const glassC=document.createElement('canvas'),glassX=glassC.getContext('2d');
+function drawRain(f){if(!(S.rainAmt>0)||thumbMode){if(DROPS.length)DROPS=[];return}
+ const gw=Math.max(2,Math.round(W/2)),gh=Math.max(2,Math.round(H/2));if(glassC.width!==gw||glassC.height!==gh){glassC.width=gw;glassC.height=gh}
+ glassX.drawImage(cv,0,0,gw,gh);
+ if(S.rainFog>0){ctx.save();ctx.filter=`blur(${6*k*S.rainFog}px)`;ctx.globalAlpha=.85*S.rainFog;ctx.drawImage(glassC,0,0,W,H);ctx.restore();ctx.fillStyle=`rgba(200,215,230,${.1*S.rainFog})`;ctx.fillRect(0,0,W,H)}
+ const rate=S.rainAmt*(.35+(S.rainBeat?bass*bass*3*S.pulse+kick*1.5:0))*f*(W*H/(1920*1080))*3.5;
+ for(let q=Math.floor(rate+Math.random());q>0&&DROPS.length<700;q--){const r=(3+Math.pow(Math.random(),2.5)*18)*k*S.rainSize*1.6;DROPS.push({x:Math.random()*W,y:Math.random()*H,r,vy:0,run:false,life:1,trail:0})}
+ const big=11*k*S.rainSize*1.6,add=[];
+ for(const d2 of DROPS){
+  if(!d2.run&&S.rainRun&&d2.r>big&&Math.random()<.01*f)d2.run=true;
+  if(d2.run){d2.vy=Math.min(d2.vy+.06*k*f*(d2.r/big),9*k);const dy=d2.vy*f*(.5+Math.random());d2.y+=dy;d2.x+=(Math.random()-.5)*.8*k*f;d2.trail+=dy;
+   if(d2.trail>d2.r*1.6){d2.trail=0;if(Math.random()<.7)add.push({x:d2.x+(Math.random()-.5)*d2.r*.4,y:d2.y-d2.r*1.3,r:d2.r*(.18+Math.random()*.2),vy:0,run:false,life:1,trail:0});d2.r*=.985}
+   if(Math.random()<.01*f){d2.vy*=.2}}
+  else d2.life-=.0007*f*(4/(1+d2.r/(2*k)));}
+ for(const a of DROPS)if(a.run)for(const b of DROPS)if(b!==a&&!b.dead&&!b.run&&b.r<a.r&&Math.abs(b.x-a.x)<a.r&&Math.abs(b.y-a.y)<a.r){b.dead=true;a.r=Math.min(a.r+b.r*.15,big*2.2)}
+ DROPS=DROPS.filter(d2=>!d2.dead&&d2.life>0&&d2.y<H+d2.r*2&&d2.r>.6*k).concat(add);
+ ctx.save();
+ for(const d2 of DROPS){const{x,y,r}=d2,a=Math.min(1,d2.life*3),ry=r*(d2.run?1.25:1.05);ctx.globalAlpha=a;
+  ctx.save();ctx.beginPath();ctx.ellipse(x,y,r,ry,0,0,7);ctx.clip();
+  // the lens: a wider patch of the scene, flipped upside down, squeezed into the drop
+  const sw=r*5,sh=ry*5;ctx.translate(x,y);ctx.scale(1,-1);ctx.drawImage(glassC,(x-sw/2)/2,(y-sh/2)/2,sw/2,sh/2,-r,-ry,2*r,2*ry);ctx.restore();
+  const g=ctx.createRadialGradient(x-r*.25,y-ry*.3,r*.1,x,y,Math.max(r,ry));g.addColorStop(0,'rgba(255,255,255,.16)');g.addColorStop(.7,'rgba(255,255,255,.03)');g.addColorStop(1,'rgba(0,0,0,.3)');
+  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(x,y,r,ry,0,0,7);ctx.fill();
+  ctx.strokeStyle='rgba(220,235,255,.35)';ctx.lineWidth=Math.max(.8,r*.08);ctx.beginPath();ctx.ellipse(x,y,r*.94,ry*.94,0,Math.PI*.15,Math.PI*.85);ctx.stroke();
+  if(r>2*k){ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.ellipse(x-r*.35,y-ry*.4,r*.18,ry*.12,-.5,0,7);ctx.fill()}}
+ ctx.restore()}
 let edgeMode=false;
 const EDGE_COLS={fire:['#e8200c','#ffc21a'],waves:['#0b3d91','#3fd0ff']};
 function drawEdge(f){if(S.edge==='none'||!DRAW[S.edge]||S.style===S.edge||S.style2===S.edge)return;
@@ -911,7 +945,7 @@ async function renderExport(){
   const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);
   const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(acf);
   // start every export from the same state
-  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;PF=[];BF=[];fadeName=undefined;fadeOn=false;gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
+  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;PF=[];BF=[];fadeName=undefined;fadeOn=false;DROPS=[];gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
   const s0=Math.floor(t0*sr),s1=Math.floor(t1*sr),dt=1000/fps,started=performance.now();let aPos=s0,tt=1000;last=tt;
   for(let i=0;i<N;i++){
    if(renderCancel)throw new Error('cancel');if(err)throw err;

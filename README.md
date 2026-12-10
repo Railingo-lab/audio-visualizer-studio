@@ -18,6 +18,7 @@ Turn your music and pictures into a music visualizer video, right in your browse
 - Split bands: each layer can follow the whole song, just the bass, the middle (vocals) or the highs, so the two layers move differently.
 - Three-line lyrics: the previous and next lines shown dimmed around the active one.
 - Safe zone preview for Shorts and TikTok (never exported), and Save frame to grab a PNG thumbnail without the progress bar.
+- Rain on the window: water drops on the glass that bend the picture behind them, run down and leave trails, with more drops on the beat and optional misty glass.
 - An optional logo or watermark in any corner.
 - Look changes during the song: switch looks at times you choose, with an adjustable crossfade.
 - Ready-made looks with preview pictures, Shuffle, your own saved looks, and look codes you can send to friends.
