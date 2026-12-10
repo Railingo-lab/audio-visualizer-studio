@@ -5,10 +5,11 @@ Turn your music and pictures into a music visualizer video, right in your browse
 **Use it:** https://railingo-lab.github.io/audio-visualizer-studio/
 
 ## What it does
-- 10 visualizer styles (bars, mirror bars, smooth line, waveform, circle bars, circle wave, particles, LED dots, rings, blob). You can stack any two.
+- 17 visualizer styles: bars, mirror bars, smooth line, waveform, circle bars, circle wave, particles, LED dots, rings, blob, flames, starfield, spectrogram, plasma, ridgelines, spiral and vector scope. You can stack any two.
+- Echo trails that smear motion with zoom and spin, for a classic media-player feel.
 - Background picture and centre picture, including animated GIFs that can speed up on the beat.
 - Centre shapes: circle, rounded square, heart, diamond, spade, triangle and star. The round styles follow the shape's outline.
-- Particle shapes: circles, squares, diamonds, hearts, triangles, stars, spades or a mix, with size and tumble options.
+- Particle shapes: circles, squares, diamonds, hearts, triangles, stars, spades or a mix, with size and tumble options. Particles can fly out of the centre, in from the edges, up from the bottom, down from the top, in from either side, or float everywhere.
 - Beat zoom, audio-reactive screen shake, glow, colour modes, title and artist text, progress bar.
 - Ready-made looks, Shuffle, and your own saved looks.
 - A Green screen mode for keying the visualizer over other footage in a video editor.

@@ -83,9 +83,9 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 <script>
 {
 const $=s=>document.querySelector(s);
-const STYLES={bars:'Bars',mirror:'Mirror bars',line:'Smooth line',wave:'Waveform',circle:'Circle bars',cwave:'Circle wave',particles:'Particles',dots:'LED dots',rings:'Rings',blob:'Blob'};
+const STYLES={bars:'Bars',mirror:'Mirror bars',line:'Smooth line',wave:'Waveform',circle:'Circle bars',cwave:'Circle wave',particles:'Particles',dots:'LED dots',rings:'Rings',blob:'Blob',fire:'Flames',stars:'Starfield',spectro:'Spectrogram',plasma:'Plasma',ridges:'Ridgelines',spiral:'Spiral',scope:'Vector scope'};
 const PMIX=['circle','square','diamond','heart','triangle','star','spade'];
-const ROUND=new Set(['circle','cwave','particles','rings','blob']);
+const ROUND=new Set(['circle','cwave','particles','rings','blob','spiral']);
 const SCHEMA=[
  ['Visualizer'],
  {k:'style',l:'Style',t:'sel',o:STYLES,d:'circle'},
@@ -95,6 +95,9 @@ const SCHEMA=[
  {k:'size',l:'Size',t:'rng',min:.2,max:1.6,step:.01,d:.7},
  {k:'width',l:'Width (straight styles)',t:'rng',min:.2,max:1,step:.01,d:.8},
  {k:'thick',l:'Thickness',t:'rng',min:.1,max:1,step:.05,d:.6},
+ {k:'trail',l:'Echo trails',t:'rng',min:0,max:.97,step:.01,d:0},
+ {k:'trailZoom',l:'Trail zoom (minus pulls inward)',t:'rng',min:-.04,max:.04,step:.002,d:.012},
+ {k:'trailSpin',l:'Trail spin',t:'rng',min:-.03,max:.03,step:.001,d:0},
  ['Response'],
  {k:'sens',l:'Sensitivity',t:'rng',min:.3,max:3,step:.05,d:1.2},
  {k:'smooth',l:'Smoothing',t:'rng',min:0,max:.95,step:.01,d:.7},
@@ -120,6 +123,7 @@ const SCHEMA=[
  {k:'shakeRot',l:'Add a little rotation',t:'chk',d:true},
  ['Particles'],
  {k:'pshape',l:'Particle shape',t:'sel',o:{circle:'Circles',square:'Squares',diamond:'Diamonds',heart:'Hearts',triangle:'Triangles',star:'Stars',spade:'Spades',mix:'Mixed'},d:'circle'},
+ {k:'pfrom',l:'Particles come from',t:'sel',o:{centre:'The centre shape (outward)',inward:'Screen edges (toward the centre)',bottom:'Bottom (rising)',top:'Top (falling)',left:'Left side',right:'Right side',everywhere:'Everywhere (floating)'},d:'centre'},
  {k:'psize',l:'Particle size',t:'rng',min:.5,max:4,step:.1,d:1.5},
  {k:'pspin',l:'Particles tumble as they fly',t:'chk',d:true},
  ['Animated GIFs'],
@@ -155,6 +159,14 @@ const PRESETS={
  'Particle storm':{style:'particles',style2:'circle',cmode:'rainbow',glow:14,pulse:1.4,size:.6,thick:.5},
  'Retro LED':{style:'dots',style2:'none',cmode:'gradient',c1:'#39ff14',c2:'#ff3131',posY:.85,size:.8,width:.8,thick:.7,glow:6},
  'Soft blob':{style:'blob',style2:'rings',cmode:'gradient',c1:'#ffb36b',c2:'#ff5fa2',glow:20,size:.6},
+ 'Inferno':{style:'fire',style2:'none',cmode:'gradient',c1:'#e8200c',c2:'#ffc21a',glow:10,size:.8},
+ 'Warp speed':{style:'stars',style2:'circle',cmode:'gradient',c1:'#9fd8ff',c2:'#ffffff',glow:12,pulse:1.4,size:.6},
+ 'Waterfall':{style:'spectro',style2:'none',cmode:'gradient',c1:'#3b2bff',c2:'#ff3d7f',glow:0,size:.9,width:1},
+ 'Lava lamp':{style:'plasma',style2:'blob',cmode:'gradient',c1:'#ff4e00',c2:'#7a00ff',glow:12,size:.6},
+ 'Ridgeline':{style:'ridges',style2:'none',cmode:'solid',c1:'#f2f2f2',glow:6,posY:.5,size:.8,width:.6,thick:.4},
+ 'Hypno spiral':{style:'spiral',style2:'none',cmode:'rainbow',glow:14,trail:.88,trailZoom:.014,trailSpin:.004,size:.6},
+ 'Vector scope':{style:'scope',style2:'none',cmode:'solid',c1:'#5dff8a',glow:20,trail:.85,trailZoom:0,size:.7,thick:.4},
+ 'Dream echo':{style:'blob',style2:'none',cmode:'rainbow',glow:16,trail:.92,trailZoom:.02,trailSpin:.006,size:.5},
  'Green screen':{useBg:false,bgc:'#00c814',vig:false,glow:0,prog:false},
 };
 // Every look except Green screen starts from the defaults, so background, vignette and progress bar come back.
@@ -180,7 +192,7 @@ $('#controls').innerHTML=SCHEMA.map(f=>{
  if(f.t==='chk')return `<label class="row chk"><input type="checkbox" id="${id}">${f.l}</label>`;
  return `<label>${f.l}<input type="text" id="${id}"></label>`;
 }).join('');
-const fmtN=v=>Number.isInteger(v)?v:v.toFixed(2);
+const fmtN=v=>Number.isInteger(v)?v:Math.abs(v)<.1?v.toFixed(3):v.toFixed(2);
 function syncUI(){for(const f of FIELDS){const el=$('#f_'+f.k);if(f.t==='chk')el.checked=!!S[f.k];else el.value=S[f.k];if(f.t==='rng')$('#o_'+f.k).textContent=fmtN(+S[f.k])}markGreen()}
 function applyAll(){C1=hex(S.c1);C2=hex(S.c2);setRes();if(an)an.smoothingTimeConstant=S.smooth;buildMap();store.set('av-settings',S);syncUI()}
 $('#controls').addEventListener('input',e=>{
@@ -231,7 +243,7 @@ function grad(c,xa,xb){const g=c.createLinearGradient(xa,0,xb,0);for(let i=0;i<=
 const cv=$('#cv'),ctx=cv.getContext('2d'),layer=document.createElement('canvas'),lc=layer.getContext('2d'),bgc=document.createElement('canvas');
 let W,H,U,k,vigG;
 // 480p is 854 x 480 for 16:9; the short side is the chosen resolution
-function setRes(){const q=+S.resQ,long=Math.round(q*16/9/2)*2;[W,H]=S.shape==='tall'?[q,long]:S.shape==='square'?[q,q]:[long,q];for(const c of[cv,layer,bgc]){c.width=W;c.height=H}U=Math.min(W,H);k=U/1080;
+function setRes(){const q=+S.resQ,long=Math.round(q*16/9/2)*2;[W,H]=S.shape==='tall'?[q,long]:S.shape==='square'?[q,q]:[long,q];for(const c of[cv,layer,bgc,tA,tB]){c.width=W;c.height=H}U=Math.min(W,H);k=U/1080;
  vigG=ctx.createRadialGradient(W/2,H/2,U*.35,W/2,H/2,Math.hypot(W,H)/2);vigG.addColorStop(0,'rgba(0,0,0,0)');vigG.addColorStop(1,'rgba(0,0,0,.6)');buildBg();fit()}
 function fit(){const st=$('#stage'),s=Math.min((st.clientWidth-20)/W,(st.clientHeight-20)/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px'}
 new ResizeObserver(fit).observe($('#stage'));
@@ -271,6 +283,33 @@ function analyse(t,f){const n=S.bars;if(d.length!==n)d=new Float32Array(n);
 
 // ---- styles ----
 let cx,cy,amp,r0,coverR,n,T,rot=0;
+// ---- helpers for the newer styles ----
+const off=(w,h)=>{const c=document.createElement('canvas');c.width=w||1;c.height=h||1;return c};
+const tA=off(),tB=off();let trailFlip=false;
+// heat palette: transparent black -> colour 1 -> colour 2 -> white (used by Flames and Spectrogram)
+let LUT=new Uint8ClampedArray(1024),lutKey='';
+function heatLUT(){const key=S.cmode+S.c1+S.c2+(S.cmode==='rainbow'?Math.round(hue/8):'');if(key===lutKey)return LUT;lutKey=key;
+ const stops=[[0,[0,0,0]],[.35,C1],[.7,S.cmode==='solid'?C1:C2],[1,[255,255,255]]];
+ for(let i=0;i<256;i++){const h=i/255;let r,g,b;
+  if(S.cmode==='rainbow'){const a=2*Math.PI*(hue/360+h*.6),l=Math.min(1,h*1.6);r=(128+127*Math.cos(a))*l;g=(128+127*Math.cos(a-2.09))*l;b=(128+127*Math.cos(a-4.19))*l}
+  else{let j=0;while(h>stops[j+1][0])j++;const[a0,ca]=stops[j],[a1,cb]=stops[j+1],m=(h-a0)/(a1-a0);r=ca[0]+(cb[0]-ca[0])*m;g=ca[1]+(cb[1]-ca[1])*m;b=ca[2]+(cb[2]-ca[2])*m}
+  LUT[i*4]=r;LUT[i*4+1]=g;LUT[i*4+2]=b;LUT[i*4+3]=Math.min(255,h*3*255)}return LUT}
+const fireC=off(),fireX=fireC.getContext('2d');let heat=null,fireImg=null;
+const specC=off(),specX=specC.getContext('2d');let specCol=null;
+const plC=off(),plX=plC.getContext('2d');let plImg=null,plT=0;
+let STARS=[],RH=[],rAcc=0,scopeGain=1;
+// where a new particle starts and which way it flies, from the "Particles come from" setting
+function spawnAt(){const sp=(1+Math.random()*3)*k,j=()=>(Math.random()-.5)*sp*.5,R=Math.random;
+ switch(S.pfrom){
+  case 'bottom':return{x:R()*W,y:H+20*k,vx:j(),vy:-sp};
+  case 'top':return{x:R()*W,y:-20*k,vx:j(),vy:sp};
+  case 'left':return{x:-20*k,y:R()*H,vx:sp,vy:j()};
+  case 'right':return{x:W+20*k,y:R()*H,vx:-sp,vy:j()};
+  case 'inward':{const e=R()*2*(W+H);let x,y;if(e<W){x=e;y=-10}else if(e<2*W){x=e-W;y=H+10}else if(e<2*W+H){x=-10;y=e-2*W}else{x=W+10;y=e-2*W-H}
+   const a=Math.atan2(cy-y,cx-x);return{x,y,vx:Math.cos(a)*sp*1.3,vy:Math.sin(a)*sp*1.3}}
+  case 'everywhere':{const a=R()*Math.PI*2;return{x:R()*W,y:R()*H,vx:Math.cos(a)*sp*.3,vy:Math.sin(a)*sp*.3}}
+  default:{const a=R()*Math.PI*2,rr=rad(a);return{x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp}}}}
+const newStar=init=>({x:(Math.random()*2-1)*1.6,y:(Math.random()*2-1)*1.6,z:init?Math.random()*.97+.03:1,t:Math.random()});
 // ---- shapes: unit-size paths (about 1 from the centre), used for the centre picture and for particles ----
 const SHAPE_PATHS=(()=>{
  const poly=pts=>{const p=new Path2D();pts.forEach(([x,y],i)=>i?p.lineTo(x,y):p.moveTo(x,y));p.closePath();return p};
@@ -316,14 +355,16 @@ const DRAW={
   for(const[s,t]of[[1,0],[-1,1]]){c.beginPath();for(let i=0;i<=N;i++){const j=i<=N/2?i:N-i,v=(wave[Math.floor(j/(N/2)*(half-1))]-128)/128,a=i/N*Math.PI*2-Math.PI/2,r=rad(a)+(s>0?14:40)*k+s*v*amp*.5;
    const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;i?c.lineTo(x,y):c.moveTo(x,y)}c.closePath();c.strokeStyle=col(t,.8,s>0?1:.6);c.lineWidth=Math.max(1.5,6*S.thick)*k;c.stroke()}},
  particles(c,f){const spawn=Math.floor(bass*S.pulse*12+Math.random()*1.6);
-  for(let s=0;s<spawn&&P.length<800;s++){const a=Math.random()*Math.PI*2,sp=(1+Math.random()*3)*k;const rr=rad(a),ps=S.pshape==='mix'?PMIX[Math.floor(Math.random()*PMIX.length)]:S.pshape;P.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1,sz:(1+Math.random()*3)*k*S.psize*(ps==='circle'?1:1.8),t:Math.random(),ps,rot:Math.random()*6.3,vr:(Math.random()-.5)*.15})}
+  for(let s=0;s<spawn&&P.length<800;s++){const ps=S.pshape==='mix'?PMIX[Math.floor(Math.random()*PMIX.length)]:S.pshape;P.push({...spawnAt(),life:1,sz:(1+Math.random()*3)*k*S.psize*(ps==='circle'?1:1.8),t:Math.random(),ps,rot:Math.random()*6.3,vr:(Math.random()-.5)*.15})}
   const boost=(.5+bass*bass*5*S.pulse)*f;
-  for(let i=P.length-1;i>=0;i--){const p=P[i];p.x+=p.vx*boost;p.y+=p.vy*boost;p.life-=.005*f;
+  const decay=S.pfrom==='centre'?.005:S.pfrom==='everywhere'?.006:.0028;
+  for(let i=P.length-1;i>=0;i--){const p=P[i];p.x+=p.vx*boost;p.y+=p.vy*boost;p.life-=decay*f;
+   if(S.pfrom==='inward'&&Math.hypot(p.x-cx,p.y-cy)<r0*.95)p.life=0;
    if(p.life<=0||p.x<-50||p.x>W+50||p.y<-50||p.y>H+50){P.splice(i,1);continue}
    c.fillStyle=col(p.t,p.life,p.life);const sz=p.sz*(1+bass);
    if(p.ps==='circle'||!SHAPE_PATHS[p.ps]){c.beginPath();c.arc(p.x,p.y,sz,0,7);c.fill()}
    else{if(S.pspin)p.rot+=p.vr*f;c.setTransform(sz,0,0,sz,p.x,p.y);c.rotate(p.rot);c.fill(SHAPE_PATHS[p.ps]);c.setTransform(1,0,0,1,0,0)}}
-  c.strokeStyle=col(0,1,.9);c.lineWidth=3*k;strokeShape(c,r0+4*k+bass*amp*.15)},
+  if(S.pfrom==='centre'||S.pfrom==='inward'){c.strokeStyle=col(0,1,.9);c.lineWidth=3*k;strokeShape(c,r0+4*k+bass*amp*.15)}},
  dots(c){const cols=Math.min(n,64),rows=16,w=W*S.width,x0=cx-w/2,cw=w/cols,ch=Math.min(cw,amp*1.7/rows),sz=Math.min(cw,ch)*(.35+S.thick*.55);
   for(let i=0;i<cols;i++){const v=d[Math.floor(i/cols*n)],lit=Math.round(v*rows);
    for(let r=0;r<rows;r++){c.fillStyle=r<lit?col(r/(rows-1),1):col(r/(rows-1),0,.1);c.fillRect(x0+i*cw+(cw-sz)/2,cy-(r+1)*ch+(ch-sz)/2,sz,sz)}}},
@@ -335,6 +376,53 @@ const DRAW={
   for(let i=0;i<m;i++){const e=mid(pts[i],pts[(i+1)%m]);c.quadraticCurveTo(pts[i][0],pts[i][1],e[0],e[1])}c.closePath();
   const g=c.createRadialGradient(cx,cy,r0*.5,cx,cy,r0+amp*.8);g.addColorStop(0,col(0,1,.9));g.addColorStop(1,col(1,1,.55));c.fillStyle=g;c.fill();
   c.strokeStyle=col(1,1);c.lineWidth=Math.max(1.5,6*S.thick)*k;c.stroke()},
+ // Flames: the spectrum heats the bottom row (bass in the middle), heat rises and cools
+ fire(c,f){const FW=200,FH=Math.max(8,Math.round(200*H/W));
+  if(!heat||fireC.width!==FW||fireC.height!==FH){fireC.width=FW;fireC.height=FH;heat=new Float32Array(FW*FH);fireImg=fireX.createImageData(FW,FH)}
+  const cool=.011/S.size,base=(FH-1)*FW;
+  for(let st=0,steps=Math.max(1,Math.round(f));st<steps;st++){
+   for(let x=0;x<FW;x++){const t=Math.abs(x/(FW-1)*2-1),v=d[Math.min(n-1,Math.floor(t*(n-1)))];heat[base+x]=Math.min(1.4,v*1.3*(.6+Math.random()*.8)+bass*.25*S.pulse)}
+   for(let y=0;y<FH-1;y++){const r=y*FW,r1=r+FW,r2=y<FH-2?r1+FW:r1;
+    for(let x=0;x<FW;x++){const xl=x?x-1:x,xr=x<FW-1?x+1:x;heat[r+x]=Math.max(0,(heat[r1+xl]+heat[r1+x]+heat[r1+xr]+heat[r2+x])*.25-cool*Math.random()*2)}}}
+  const L=heatLUT(),px=fireImg.data;for(let i=0;i<FW*FH;i++){const h=Math.min(255,heat[i]*255|0)*4,o=i*4;px[o]=L[h];px[o+1]=L[h+1];px[o+2]=L[h+2];px[o+3]=L[h+3]}
+  fireX.putImageData(fireImg,0,0);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(fireC,0,0,W,H)},
+ // Starfield: stars fly at you, faster on the bass
+ stars(c,f){while(STARS.length<500)STARS.push(newStar(true));
+  const sp=(.004+.004*S.size+bass*bass*.06*S.pulse)*f,F=U*.6;c.lineCap='round';
+  for(const s of STARS){const z0=s.z;s.z-=sp;if(s.z<=.03){Object.assign(s,newStar(false));continue}
+   const x0=cx+s.x/z0*F,y0=cy+s.y/z0*F,x1=cx+s.x/s.z*F,y1=cy+s.y/s.z*F;
+   if(x1<-50||x1>W+50||y1<-50||y1>H+50){Object.assign(s,newStar(false));continue}
+   const b=1-s.z;c.strokeStyle=col(s.t,b,Math.min(1,b*1.4));c.lineWidth=Math.max(1,b*b*10*S.thick)*k;c.beginPath();c.moveTo(x0,y0);c.lineTo(x1,y1);c.stroke()}},
+ // Spectrogram: a scrolling history of the spectrum, bass at the bottom
+ spectro(c){const SW=360,SH=n;if(specC.width!==SW||specC.height!==SH){specC.width=SW;specC.height=SH;specCol=specX.createImageData(1,SH)}
+  specX.globalCompositeOperation='copy';specX.drawImage(specC,-2,0);specX.globalCompositeOperation='source-over';
+  const L=heatLUT(),px=specCol.data;for(let i=0;i<SH;i++){const h=Math.min(255,d[i]*255|0)*4,o=(SH-1-i)*4;px[o]=L[h];px[o+1]=L[h+1];px[o+2]=L[h+2];px[o+3]=L[h+3]}
+  specX.putImageData(specCol,SW-2,0);specX.putImageData(specCol,SW-1,0);const w=W*S.width,h=amp*2.4;c.imageSmoothingEnabled=true;c.drawImage(specC,cx-w/2,cy-h/2,w,h)},
+ // Plasma: flowing colour field that speeds up and brightens with the music
+ plasma(c,f){const PW=160,PH=Math.max(2,Math.round(160*H/W));if(plC.width!==PW||plC.height!==PH){plC.width=PW;plC.height=PH;plImg=plX.createImageData(PW,PH)}
+  let tre=0;for(let i=n>>1;i<n;i++)tre+=d[i];tre/=n-(n>>1);plT+=(.02+bass*.08*S.pulse+tre*.04)*f;
+  const px=plImg.data,sc=.5+S.size*.5,rb=S.cmode==='rainbow',a=Math.round((.35+Math.min(1,bass*1.3)*.65)*255);
+  for(let y=0;y<PH;y++)for(let x=0;x<PW;x++){const dx=x-PW/2,dy=y-PH/2,o=(y*PW+x)*4;
+   const v=(Math.sin(x*.07/sc+plT)+Math.sin(y*.09/sc-plT*1.3)+Math.sin((x+y)*.05/sc+plT*.7)+Math.sin(Math.sqrt(dx*dx+dy*dy)*.12/sc-plT*1.8)+4)/8;
+   if(rb){const q=2*Math.PI*(v+hue/360);px[o]=128+127*Math.cos(q);px[o+1]=128+127*Math.cos(q-2.09);px[o+2]=128+127*Math.cos(q-4.19)}
+   else{const m=.5-.5*Math.cos(v*Math.PI*4);px[o]=C1[0]+(C2[0]-C1[0])*m;px[o+1]=C1[1]+(C2[1]-C1[1])*m;px[o+2]=C1[2]+(C2[2]-C1[2])*m}px[o+3]=a}
+  plX.putImageData(plImg,0,0);c.imageSmoothingEnabled=true;c.drawImage(plC,0,0,W,H)},
+ // Ridgelines: stacked spectrum lines receding into the distance, front lines hide the ones behind
+ ridges(c,f){const P=72;rAcc+=f*16.67;
+  if(rAcc>=45||!RH.length){rAcc=0;const row=new Float32Array(P);for(let i=0;i<P;i++){const t=Math.abs(i/(P-1)*2-1);row[i]=d[Math.min(n-1,Math.floor(t*(n-1)))]}RH.unshift(row);if(RH.length>36)RH.pop()}
+  const w=W*S.width,base=cy+amp*.8,gap=amp*.045;c.lineJoin='round';c.lineWidth=Math.max(1.2,3*S.thick)*k;
+  for(let a=RH.length-1;a>=0;a--){const row=RH[a],sc=1-a*.012,y0=base-a*gap,x0=cx-w*sc/2;
+   c.beginPath();c.moveTo(x0,y0);for(let i=0;i<P;i++){const t=i/(P-1),env=Math.exp(-Math.pow((t-.5)*3.2,2));c.lineTo(x0+w*sc*t,y0-row[i]*env*amp*.9*sc)}c.lineTo(x0+w*sc,y0);
+   c.globalCompositeOperation='destination-out';c.fillStyle='#000';c.fill();c.globalCompositeOperation='source-over';
+   c.strokeStyle=col(a/35,1-a/40,1-a/45);c.stroke()}},
+ // Spiral: the spectrum laid along a slowly turning spiral
+ spiral(c){const turns=3;c.lineCap='round';c.lineWidth=Math.max(1.5,5*S.thick)*k;
+  for(let i=0;i<n;i++){const t=i/n,a=t*turns*Math.PI*2+rot+T*.4,r=r0+10*k+t*amp*1.2,v=d[i],len=Math.max(2*k,v*amp*.35),ca=Math.cos(a),sa=Math.sin(a);
+   c.strokeStyle=col(t,v);c.beginPath();c.moveTo(cx+ca*r,cy+sa*r);c.lineTo(cx+ca*(r+len),cy+sa*(r+len));c.stroke()}},
+ // Vector scope: the waveform plotted against a delayed copy of itself
+ scope(c){const N=1024,q=Math.floor(wave.length/24);let pk=.05;for(let i=0;i<N;i++)pk=Math.max(pk,Math.abs(wave[i]-128)/128);scopeGain+=(.9/pk-scopeGain)*.08;const R=amp*1.3*Math.min(6,scopeGain);c.beginPath();
+  for(let i=0;i<N;i++){const a=(wave[i]-128)/128,b=(wave[(i+q)%wave.length]-128)/128,x=cx+(a-b)*.7071*R,y=cy-(a+b)*.7071*R;i?c.lineTo(x,y):c.moveTo(x,y)}
+  c.strokeStyle=S.cmode==='solid'?col(0):grad(c,cx-R,cx+R);c.lineWidth=Math.max(1,3*S.thick)*k;c.lineJoin='round';c.stroke()},
 };
 
 // ---- frame ----
@@ -360,8 +448,14 @@ function draw(t){
  const z=1+bass*S.zoom*.12+S.shake*.1;ctx.drawImage(bgc,W/2-W*z/2,H/2-H*z/2,W*z,H*z);
  if(S.useBg&&bgImg&&S.dark){ctx.fillStyle=`rgba(0,0,0,${S.dark})`;ctx.fillRect(0,0,W,H)}
  lc.clearRect(0,0,W,H);for(const st of[S.style,S.style2])if(DRAW[st]){lc.save();DRAW[st](lc,f);lc.restore()}
- if(S.glow){ctx.save();ctx.filter=`blur(${S.glow*k}px)`;ctx.globalCompositeOperation='lighter';ctx.drawImage(layer,0,0);ctx.restore()}
- ctx.drawImage(layer,0,0);
+ // echo trails: last frame, slightly zoomed and turned, fades under the new one
+ let out=layer;
+ if(S.trail>0){const cur=trailFlip?tA:tB,prev=trailFlip?tB:tA,x=cur.getContext('2d');trailFlip=!trailFlip;
+  x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,W,H);x.globalAlpha=Math.pow(S.trail,f);const z=1+S.trailZoom*f;
+  x.setTransform(z,0,0,z,cx-cx*z,cy-cy*z);x.translate(cx,cy);x.rotate(S.trailSpin*f);x.translate(-cx,-cy);x.drawImage(prev,0,0);
+  x.setTransform(1,0,0,1,0,0);x.globalAlpha=1;x.drawImage(layer,0,0);out=cur}
+ if(S.glow){ctx.save();ctx.filter=`blur(${S.glow*k}px)`;ctx.globalCompositeOperation='lighter';ctx.drawImage(out,0,0);ctx.restore()}
+ ctx.drawImage(out,0,0);
  const img=coverImg||(S.useBg?bgImg:null);
  if(S.cover&&img&&(ROUND.has(S.style)||ROUND.has(S.style2))){ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);ctx.scale(coverR,coverR);ctx.clip(SHAPE_PATHS[S.coverShape]||SHAPE_PATHS.circle);
   const s=Math.min(img.width,img.height),B=1.2;ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,-B,-B,2*B,2*B);ctx.restore()}
