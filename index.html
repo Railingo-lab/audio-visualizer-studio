@@ -119,7 +119,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 <script>
 {
 const $=s=>document.querySelector(s);
-const STYLES={bars:'Bars',mirror:'Mirror bars',line:'Smooth line',wave:'Waveform',circle:'Circle bars',cwave:'Circle wave',particles:'Particles',dots:'LED dots',rings:'Rings',blob:'Blob',fire:'Flames',stars:'Starfield',spectro:'Spectrogram',plasma:'Plasma',ridges:'Ridgelines',spiral:'Spiral',scope:'Vector scope'};
+const STYLES={bars:'Bars',mirror:'Mirror bars',line:'Smooth line',wave:'Waveform',circle:'Circle bars',cwave:'Circle wave',particles:'Particles',dots:'LED dots',rings:'Rings',blob:'Blob',fire:'Flames',stars:'Starfield',spectro:'Spectrogram',plasma:'Plasma',ridges:'Ridgelines',spiral:'Spiral',scope:'Vector scope',waves:'Waves',ripples:'Ripples',bubbles:'Bubbles'};
 const PMIX=['circle','square','diamond','heart','triangle','star','spade'];
 const ROUND=new Set(['circle','cwave','particles','rings','blob','spiral']);
 const SCHEMA=[
@@ -166,6 +166,10 @@ const SCHEMA=[
  {k:'pfrom',l:'Particles come from',t:'sel',o:{centre:'The centre shape (outward)',inward:'Screen edges (toward the centre)',bottom:'Bottom (rising)',top:'Top (falling)',left:'Left side',right:'Right side',everywhere:'Everywhere (floating)'},d:'centre'},
  {k:'psize',l:'Particle size',t:'rng',min:.5,max:4,step:.1,d:1.5},
  {k:'pspin',l:'Particles tumble as they fly',t:'chk',d:true},
+ ['Bottom edge'],
+ {k:'edge',l:'Bottom edge effect',t:'sel',o:{none:'None',fire:'Flames',waves:'Water waves'},d:'none'},
+ {k:'edgeH',l:'Edge height',t:'rng',min:.15,max:1.2,step:.01,d:.45},
+ {k:'edgeCol',l:'Edge colours',t:'sel',o:{natural:'Natural (fire orange, ocean blue)',look:'Use the look colours'},d:'natural'},
  ['Animated GIFs'],
  {k:'gifSpeed',l:'GIF speed',t:'rng',min:.1,max:3,step:.05,d:1},
  {k:'gifBeat',l:'Speed up on the beat',t:'rng',min:0,max:1,step:.01,d:0},
@@ -225,13 +229,16 @@ const PRESETS={
  'Ridgeline':{style:'ridges',style2:'none',cmode:'solid',c1:'#f2f2f2',glow:6,posY:.5,size:.8,width:.6,thick:.4},
  'Hypno spiral':{style:'spiral',style2:'none',cmode:'rainbow',glow:14,trail:.88,trailZoom:.014,trailSpin:.004,size:.6},
  'Vector scope':{style:'scope',style2:'none',cmode:'solid',c1:'#5dff8a',glow:20,trail:.85,trailZoom:0,size:.7,thick:.4},
+ 'Ocean':{style:'waves',style2:'bubbles',cmode:'gradient',c1:'#0b3d91',c2:'#3fd0ff',glow:6,size:.8,thick:.5},
+ 'Rain pond':{style:'ripples',style2:'none',cmode:'gradient',c1:'#06283d',c2:'#8feaff',glow:4,size:.8},
+ 'Deep sea':{style:'bubbles',style2:'ripples',cmode:'gradient',c1:'#1b4dff',c2:'#a6f4ff',glow:10,size:.9,thick:.4},
  'Dream echo':{style:'blob',style2:'none',cmode:'rainbow',glow:16,trail:.92,trailZoom:.02,trailSpin:.006,size:.5},
  'Green screen':{useBg:false,bgc:'#00c814',vig:false,glow:0,prog:false},
 };
 // Every look except Green screen starts from the defaults, so background, vignette and progress bar come back.
 // Text, export settings and screen shake are kept as you set them.
 const KEEP=['title','artist','font','tpos','tcol','resQ','shape','fps','quality','mute','shake','shakeSrc','shakeThr','shakeRot',
- 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed'];
+ 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed','edge','edgeH','edgeCol'];
 // the settings a look change during the song is allowed to switch
 const VISKEYS=['style','style2','cmode','c1','c2','glow','posY','size','width','thick','pulse','trail','trailZoom','trailSpin','pshape','pfrom','psize','pspin','coverShape'];
 const lookFrom=L=>Object.fromEntries(Object.entries(L).filter(([k])=>!KEEP.includes(k)&&k in DEF));
@@ -386,7 +393,8 @@ function heatLUT(){const key=S.cmode+S.c1+S.c2+hueOff+(S.cmode==='rainbow'?Math.
 const fireC=off(),fireX=fireC.getContext('2d');let heat=null,fireImg=null;
 const specC=off(),specX=specC.getContext('2d');let specCol=null;
 const plC=off(),plX=plC.getContext('2d');let plImg=null,plT=0;
-let STARS=[],RH=[],rAcc=0,scopeGain=1;
+let STARS=[],RH=[],rAcc=0,scopeGain=1,BUB=[],waveT=0;
+const ripC=off(),ripX=ripC.getContext('2d');let rA=null,rB=null,ripImg=null;
 // where a new particle starts and which way it flies, from the "Particles come from" setting
 function spawnAt(){const sp=(1+Math.random()*3)*k,j=()=>(Math.random()-.5)*sp*.5,R=Math.random;
  switch(S.pfrom){
@@ -470,7 +478,8 @@ const DRAW={
   if(!heat||fireC.width!==FW||fireC.height!==FH){fireC.width=FW;fireC.height=FH;heat=new Float32Array(FW*FH);fireImg=fireX.createImageData(FW,FH)}
   const cool=.011/S.size,base=(FH-1)*FW;
   for(let st=0,steps=Math.max(1,Math.round(f));st<steps;st++){
-   for(let x=0;x<FW;x++){const t=Math.abs(x/(FW-1)*2-1),v=d[Math.min(n-1,Math.floor(t*(n-1)))];heat[base+x]=Math.min(1.4,v*1.3*(.6+Math.random()*.8)+bass*.25*S.pulse)}
+   for(let x=0;x<FW;x++){if(edgeMode){const v=d[Math.min(n-1,Math.floor(((x/FW*2)%1)*(n-1)*.6))];heat[base+x]=Math.min(1.1,(.45+.35*v+bass*.25*S.pulse)*(.6+Math.random()*.8))}
+    else{const t=Math.abs(x/(FW-1)*2-1),v=d[Math.min(n-1,Math.floor(t*(n-1)))];heat[base+x]=Math.min(1.4,v*1.3*(.6+Math.random()*.8)+bass*.25*S.pulse)}}
    for(let y=0;y<FH-1;y++){const r=y*FW,r1=r+FW,r2=y<FH-2?r1+FW:r1;
     for(let x=0;x<FW;x++){const xl=x?x-1:x,xr=x<FW-1?x+1:x;heat[r+x]=Math.max(0,(heat[r1+xl]+heat[r1+x]+heat[r1+xr]+heat[r2+x])*.25-cool*Math.random()*2)}}}
   const L=heatLUT(),px=fireImg.data;for(let i=0;i<FW*FH;i++){const h=Math.min(255,heat[i]*255|0)*4,o=i*4;px[o]=L[h];px[o+1]=L[h+1];px[o+2]=L[h+2];px[o+3]=L[h+3]}
@@ -512,6 +521,40 @@ const DRAW={
  scope(c){const N=1024,q=Math.floor(wave.length/24);let pk=.05;for(let i=0;i<N;i++)pk=Math.max(pk,Math.abs(wave[i]-128)/128);scopeGain+=(.9/pk-scopeGain)*.08;const R=amp*1.3*Math.min(6,scopeGain);c.beginPath();
   for(let i=0;i<N;i++){const a=(wave[i]-128)/128,b=(wave[(i+q)%wave.length]-128)/128,x=cx+(a-b)*.7071*R,y=cy-(a+b)*.7071*R;i?c.lineTo(x,y):c.moveTo(x,y)}
   c.strokeStyle=S.cmode==='solid'?col(0):grad(c,cx-R,cx+R);c.lineWidth=Math.max(1,3*S.thick)*k;c.lineJoin='round';c.stroke()},
+ // Waves: layers of water rise from the bottom; the swell follows the bass, the surface follows the spectrum (bass in the middle)
+ waves(c,f){const L=5,step=Math.max(4,8*k);waveT+=(.012+bass*.05*S.pulse)*f;
+  const ds=new Float32Array(n);for(let i=0;i<n;i++){let s2=0,c2=0;for(let j=Math.max(0,i-4);j<=Math.min(n-1,i+4);j++){s2+=d[j];c2++}ds[i]=s2/c2}
+  const sd=t=>{const x=t*(n-1),i0=Math.floor(x),fr=x-i0;return ds[i0]*(1-fr)+ds[Math.min(n-1,i0+1)]*fr};
+  for(let q=0;q<L;q++){const depth=q/(L-1),a=Math.floor(q/L*n),b=Math.max(a+1,Math.floor((q+1)/L*n));let v=0;for(let i=a;i<b;i++)v+=d[i];v/=b-a;
+   const y0=H-H*.42*S.size*(1-q*.13),A=amp*(.08+v*.5+bass*.25*S.pulse),fq=(.004+q*.0012)/k,sp=1+q*.35;
+   c.beginPath();c.moveTo(0,H);
+   for(let x=0;x<=W+step;x+=step){const dv=sd(Math.abs(x/W*2-1));
+    c.lineTo(x,y0-A*(Math.sin(x*fq+waveT*sp+q)*.6+Math.sin(x*fq*2.3-waveT*sp*1.4+q*2)*.4)-dv*amp*.22*(.5+depth*.5))}
+   c.lineTo(W,H);c.closePath();
+   const g=c.createLinearGradient(0,y0-amp,0,H);g.addColorStop(0,col(1-depth*.6,1,.45+.4*depth));g.addColorStop(1,col(0,.4,.75+.2*depth));c.fillStyle=g;c.fill();
+   c.strokeStyle=`rgba(255,255,255,${.15+.45*depth})`;c.lineWidth=Math.max(1,3*S.thick)*k;c.lineJoin='round';c.stroke()}},
+ // Ripples: a water surface (wave equation); drops land on the beat and the rings spread, bounce and fade
+ ripples(c,f){const RW=240,RHh=Math.max(8,Math.round(240*H/W));
+  if(!rA||ripC.width!==RW||ripC.height!==RHh){ripC.width=RW;ripC.height=RHh;rA=new Float32Array(RW*RHh);rB=new Float32Array(RW*RHh);ripImg=ripX.createImageData(RW,RHh)}
+  let tre=0;for(let i=n>>1;i<n;i++)tre+=d[i];tre/=n-(n>>1);
+  const drops=(Math.random()<bass*bass*.3*S.pulse?1:0)+(Math.random()<.03+tre*.15?1:0);
+  for(let q=0;q<drops;q++){const x=4+Math.floor(Math.random()*(RW-8)),y=4+Math.floor(Math.random()*(RHh-8)),st=(5+bass*12)*S.size*1.5;
+   for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)rA[(y+dy)*RW+x+dx]+=st*Math.exp(-(dx*dx+dy*dy)/3)}
+  for(let st=0,steps=Math.max(1,Math.round(f));st<steps;st++){
+   for(let y=1;y<RHh-1;y++)for(let x=1,i=y*RW+1;x<RW-1;x++,i++)rB[i]=((rA[i-1]+rA[i+1]+rA[i-RW]+rA[i+RW])*.5-rB[i])*.972;
+   const t2=rA;rA=rB;rB=t2}
+  const px=ripImg.data;
+  for(let y=1;y<RHh-1;y++)for(let x=1,i=y*RW+1;x<RW-1;x++,i++){const l=((rA[i-1]-rA[i+1])*.6+(rA[i-RW]-rA[i+RW])*.8)*.4,o=i*4;
+   if(l>0){const m=Math.min(1,l);px[o]=C2[0]+(255-C2[0])*m;px[o+1]=C2[1]+(255-C2[1])*m;px[o+2]=C2[2]+(255-C2[2])*m;px[o+3]=Math.min(255,l*700)}
+   else{px[o]=C1[0];px[o+1]=C1[1];px[o+2]=C1[2];px[o+3]=Math.min(230,-l*520)}}
+  ripX.putImageData(ripImg,0,0);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(ripC,0,0,W,H)},
+ // Bubbles: rise and wobble from the bottom, more of them on bass hits
+ bubbles(c,f){const spawn=Math.floor(bass*S.pulse*3+(Math.random()<.18?1:0));
+  for(let q=0;q<spawn&&BUB.length<300;q++){const r=(3+Math.random()*12)*k*S.size*1.4;BUB.push({x:Math.random()*W,y:H+r+10*k,r,vy:(.5+Math.random())*k*(.6+r/(15*k)),ph:Math.random()*6.3,t:Math.random()})}
+  c.lineWidth=Math.max(1,2.5*S.thick)*k;
+  for(let i=BUB.length-1;i>=0;i--){const b=BUB[i];b.y-=b.vy*(1+bass*2*S.pulse)*f;b.x+=Math.sin(T*2+b.ph)*.6*k*f;if(b.y<-b.r-10){BUB.splice(i,1);continue}
+   c.strokeStyle=col(b.t,.8,.8);c.fillStyle=col(b.t,.5,.12);c.beginPath();c.arc(b.x,b.y,b.r,0,7);c.fill();c.stroke();
+   c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(b.x-b.r*.35,b.y-b.r*.35,b.r*.22,0,7);c.fill()}},
 };
 
 // ---- frame ----
@@ -553,6 +596,7 @@ function drawCore(t){
  const img=coverImg||(S.useBg?bgImg:null);
  if(S.cover&&img&&(ROUND.has(S.style)||ROUND.has(S.style2))){ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);ctx.scale(coverR,coverR);ctx.clip(SHAPE_PATHS[S.coverShape]||SHAPE_PATHS.circle);
   const[iw,ih]=dims(img),s=Math.min(iw,ih),B=1.2;if(s)ctx.drawImage(img,(iw-s)/2,(ih-s)/2,s,s,-B,-B,2*B,2*B);ctx.restore()}
+ drawEdge(f);
  ctx.restore();
  if(S.vig){ctx.fillStyle=vigG;ctx.fillRect(0,0,W,H)}
  if(flashA>.01){ctx.save();ctx.globalAlpha=Math.min(.7,flashA*.6);ctx.fillStyle=S.flashCol==='white'?'#fff':S.flashCol==='c1'?col(0):col(1);ctx.fillRect(0,0,W,H);ctx.restore()}
@@ -564,6 +608,13 @@ function drawCore(t){
   if(recording){fadeG.gain.value=g;if(curTime()>=b-.02&&rec&&rec.state==='recording')rec.stop()}}
  if(!rendering&&!thumbMode)updateTransport();
 }
+// bottom edge: flames or water waves along the bottom, over any look, with their own height and colours
+let edgeMode=false;
+const EDGE_COLS={fire:['#e8200c','#ffc21a'],waves:['#0b3d91','#3fd0ff']};
+function drawEdge(f){if(S.edge==='none'||!DRAW[S.edge]||S.style===S.edge||S.style2===S.edge)return;
+ const base=S,keepAmp=amp,nat=S.edgeCol==='natural';
+ S={...S,size:S.edgeH,...(nat?{c1:EDGE_COLS[S.edge][0],c2:EDGE_COLS[S.edge][1],cmode:'gradient'}:{})};amp=U*.35*S.size;updColors();
+ edgeMode=true;ctx.save();try{DRAW[S.edge](ctx,f)}finally{ctx.restore();edgeMode=false;S=base;amp=keepAmp;updColors()}}
 // a hit is the moment the energy jumps above its recent average
 function onHit(j){const big=j>S.shakeThr*2.2;if(S.flash)flashA=Math.max(flashA,S.flash*(big?1:.55));
  if(S.beatColor==='all'||(S.beatColor==='big'&&big)){hueOff=(hueOff+67)%360;updColors()}}
@@ -706,11 +757,11 @@ $('#useCode').onclick=()=>{const o=decodeLook($('#codeIn').value);if(!o)return s
 
 // ---- preview pictures for the look buttons ----
 function makeThumb(look){
- const keep={S,P,STARS,RH,heat,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn},dk=d.slice();
+ const keep={S,P,STARS,RH,heat,BUB,rA,rB,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn},dk=d.slice();
  thumbMode=true;S={...S,...LOOKBASE,...look,resQ:'180',shape:'wide',title:'',artist:'',prog:false,shake:0,flash:0,beatColor:'off',vig:true};
- try{setRes();P=[];STARS=[];RH=[];heat=null;colKey='';updColors();let t=5000;last=t;for(let i=0;i<45;i++){t+=33;drawCore(t)}return cv.toDataURL('image/jpeg',.72)}
+ try{setRes();P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;colKey='';updColors();let t=5000;last=t;for(let i=0;i<45;i++){t+=33;drawCore(t)}return cv.toDataURL('image/jpeg',.72)}
  catch(e){console.error(e);return null}
- finally{({S,P,STARS,RH,heat,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn}=keep);d=dk;thumbMode=false;colKey='';updColors();setRes()}}
+ finally{({S,P,STARS,RH,heat,BUB,rA,rB,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn}=keep);d=dk;thumbMode=false;colKey='';updColors();setRes()}}
 function buildThumbs(){const jobs=[...Object.keys(PRESETS).filter(n2=>!OVERLAYS[n2]).map(n2=>['p:'+n2,PRESETS[n2]]),...Object.keys(LOOKS).map(n2=>['m:'+n2,lookFrom(LOOKS[n2])])];
  const step=()=>{if(rendering||recording)return setTimeout(step,2000);const job=jobs.shift();if(!job)return renderLooks();const u=makeThumb(job[1]);if(u)THUMBS[job[0]]=u;setTimeout(step,30)};step()}
 
@@ -776,7 +827,7 @@ async function renderExport(){
   const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);
   const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(acf);
   // start every export from the same state
-  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
+  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
   const s0=Math.floor(t0*sr),s1=Math.floor(t1*sr),dt=1000/fps,started=performance.now();let aPos=s0,tt=1000;last=tt;
   for(let i=0;i<N;i++){
    if(renderCancel)throw new Error('cancel');if(err)throw err;
