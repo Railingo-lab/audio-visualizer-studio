@@ -37,6 +37,8 @@ label output{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
 label.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 label.row input[type=checkbox]{order:-1;margin-right:auto}
 label.row.chk{justify-content:flex-start}
+#lyrText{display:block;width:100%;min-height:150px;resize:vertical;font:14px/1.5 Consolas,ui-monospace,monospace;color:var(--ink);background:#0f1115;border:1px solid #333743;border-radius:6px;padding:8px;margin:4px 0 8px}
+#lyrTapBar button.main{flex:1 1 100%;min-height:52px;font-size:16px}
 .rv{display:none;min-height:0;padding:0 7px;margin:0 6px;font-size:14px;line-height:22px;border-radius:4px;vertical-align:middle;color:var(--ink)}
 label.changed .rv{display:inline-flex}
 label.row .rv{margin-left:auto;margin-right:8px}label.row.chk .rv{margin-left:8px}
@@ -180,6 +182,12 @@ const SCHEMA=[
  {k:'tcol',l:'Text colour',t:'col',d:'#ffffff'},
  {k:'prog',l:'Progress bar',t:'chk',d:true},
  ['Lyrics'],
+ {t:'html',h:`<p class="sub">Type or paste the lyrics, one line per row. Then tap along with the song to set the times, or type a time at the start of a line, like <b>0:12.5</b> or <b>[0:12.50]</b>.</p>
+<textarea id="lyrText" rows="8" spellcheck="false" aria-label="Lyrics" placeholder="First line of the song&#10;Second line&#10;Third line"></textarea>
+<div class="chips"><button id="lyrTap" type="button">Tap along to set times</button><button id="lyrSpread" type="button">Spread untimed lines evenly</button></div>
+<div class="chips" id="lyrTapBar" hidden><button id="lyrNext" type="button" class="main">Next line (Enter)</button><button id="lyrUndo" type="button">Undo last tap</button><button id="lyrDone" type="button">Stop</button></div>
+<div class="chips"><button id="lyrEarly" type="button">All 0.2 s earlier</button><button id="lyrLate" type="button">All 0.2 s later</button><button id="lyrSave" type="button">Save as .lrc</button><button id="lyrClear" type="button">Clear</button></div>
+<p class="sub" id="lyrInfo" aria-live="polite"></p>`},
  {k:'lyrPos',l:'Lyrics position',t:'sel',o:{bottom:'Bottom',middle:'Middle',top:'Top'},d:'bottom'},
  {k:'lyrSize',l:'Lyrics size',t:'rng',min:.02,max:.09,step:.005,d:.045},
  ['Logo (optional)'],
@@ -616,8 +624,11 @@ const setBg=(i,a)=>{if(bgVideo){bgVideo.pause();bgVideo=null}bgImg=i;bgAnim=a;bu
 function loadBgVideo(file){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
  v.onloadeddata=()=>{setBg(v,null);bgVideo=v;buildBg();showLoaded();say('Background video loaded. It loops behind the visualizer.')};v.onerror=()=>say('That video could not be opened. Try an MP4 or WebM file.');v.src=URL.createObjectURL(file)}
 $('#fBg').onchange=e=>{const f=e.target.files[0];if(!f)return;f.type.startsWith('video/')?loadBgVideo(f):loadImg(f,setBg)};
-$('#fLyr').onchange=async e=>{const f=e.target.files[0];if(!f)return;LYR=parseLyrics(await f.text());showLoaded();say(LYR.length?`Lyrics loaded: ${LYR.length} lines.`:'No timed lines found. Use an .lrc or .srt file with timestamps.')};
-$('#clrLyr').onclick=()=>{LYR=[];$('#fLyr').value='';showLoaded()};
+// a lyrics file goes into the editor: timed lines keep their times, plain text becomes untimed lines
+$('#fLyr').onchange=async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text(),ev=parseLyrics(txt);
+ if(ev.length){const rows=[];ev.forEach((l,i)=>{rows.push({t:l.t,text:l.text});const nx=ev[i+1];if(!nx||nx.t-l.e>.3)rows.push({t:l.e,text:''})});writeLyrText(rows);say(`Lyrics loaded: ${LYR.length} timed lines. You can edit them in the Lyrics section.`)}
+ else{writeLyrText(txt.replace(/\r/g,'').split('\n').map(x=>({t:null,text:x.trim()})).filter(r=>r.text));say('Lyrics loaded without times. Use Tap along or Spread in the Lyrics section to time them.')}};
+$('#clrLyr').onclick=()=>{$('#fLyr').value='';writeLyrText([])};
 $('#fLogo').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],i=>{logoImg=i});
 $('#clrLogo').onclick=()=>{logoImg=null;$('#fLogo').value='';showLoaded()};
 $('#fCover').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],setCover);
@@ -790,6 +801,45 @@ async function renderExport(){
   else if(e.message==='codec'){rendering=false;setBusy(false);say('Fast render cannot make this size here, so using real-time recording.');return recordExport()}
   else{console.error(e);say('Fast render failed ('+(e.message||e)+'). Try Export method: Real-time recording.')}}
  finally{rendering=false;setBusy(false);fMag.fill(0);hueOff=0;colKey='';if(ac)buildMap(ac.sampleRate);audio.currentTime=keepT}}
+
+// ---- lyrics editor ----
+const lrcT=v=>`[${String(Math.floor(v/60)).padStart(2,'0')}:${(v%60).toFixed(2).padStart(5,'0')}]`;
+// each row is {t: seconds or null, text}; an empty text with a time ends the line before it
+function readLyrText(){return $('#lyrText').value.split('\n').map(line=>{
+  const m=line.match(/^\s*\[(\d+):(\d+(?:\.\d+)?)\]\s?(.*)$/)||line.match(/^\s*(\d+):(\d{1,2}(?:\.\d+)?)(?:\s+(.*))?$/);
+  return m?{t:+m[1]*60+ +m[2],text:(m[3]||'').trim()}:{t:null,text:line.trim()}}).filter(r=>r.t!=null||r.text)}
+function writeLyrText(rows){$('#lyrText').value=rows.map(r=>(r.t!=null?lrcT(r.t):'')+r.text).join('\n');applyLyrText()}
+function applyLyrText(){const rows=readLyrText(),timed=rows.filter(r=>r.t!=null).sort((a,b)=>a.t-b.t);
+ timed.forEach((r,i)=>r.e=timed[i+1]?timed[i+1].t:r.t+8);LYR=timed.filter(r=>r.text).map(r=>({t:r.t,e:r.e,text:r.text}));
+ const un=rows.filter(r=>r.t==null&&r.text).length;
+ $('#lyrInfo').textContent=rows.length?`${LYR.length} timed line${LYR.length===1?'':'s'}${un?`, ${un} still without a time`:''}.`:'';
+ store.set('av-lyrics',$('#lyrText').value);showLoaded()}
+$('#lyrText').addEventListener('input',applyLyrText);
+let tap=null;
+async function startTap(){if(!audio.src)return say('Load the song first, then tap along.');
+ const rows=readLyrText().filter(r=>r.text);if(!rows.length)return say('Type or paste the lyrics first, one line per row.');
+ rows.forEach(r=>r.t=null);tap={rows,i:0};writeLyrText(rows);$('#lyrTapBar').hidden=false;$('#lyrTap').disabled=true;
+ initAudio();await ac.resume();audio.currentTime=clipRange(audio.duration||0)[0];audio.play();tapInfo();$('#lyrNext').focus()}
+function tapInfo(){const r=tap.rows[tap.i];$('#lyrInfo').textContent=r?`Press Next line (or Enter) as this line starts. Line ${tap.i+1} of ${tap.rows.length}: “${r.text}”`:''}
+function tapNext(){if(!tap)return;const r=tap.rows[tap.i];if(!r)return;r.t=audio.currentTime;tap.i++;writeLyrText(tap.rows);tap.i>=tap.rows.length?endTap():tapInfo()}
+function tapUndo(){if(!tap||!tap.i)return;tap.i--;const r=tap.rows[tap.i];audio.currentTime=Math.max(0,r.t-3);r.t=null;writeLyrText(tap.rows);tapInfo()}
+function endTap(){if(!tap)return;tap=null;$('#lyrTapBar').hidden=true;$('#lyrTap').disabled=false;applyLyrText();say('Lyrics timed. Fine-tune any time in the box, or shift them all a little earlier or later.')}
+// untimed lines are spaced evenly between the times around them (or across the song)
+function spreadLyrics(){const rows=readLyrText();if(!rows.length)return say('Type or paste the lyrics first.');
+ const dur=audio.duration||0;if(!dur&&!rows.some(r=>r.t!=null))return say('Load the song first so the lines can be spread across it.');
+ const[a,b]=dur?clipRange(dur):[0,Math.max(...rows.map(r=>r.t||0))+4];
+ for(let i=0;i<rows.length;){if(rows[i].t!=null){i++;continue}let j=i;while(j<rows.length&&rows[j].t==null)j++;
+  const lo=i?rows[i-1].t:a,hi=j<rows.length?rows[j].t:b,off=i?1:0,step=(hi-lo)/(j-i+off);
+  for(let q=i;q<j;q++)rows[q].t=lo+(q-i+off)*step;i=j}
+ writeLyrText(rows);say('Lines spread out. Tap along gives a better fit if you have a minute.')}
+function shiftLyrics(dlt){const rows=readLyrText();rows.forEach(r=>{if(r.t!=null)r.t=Math.max(0,r.t+dlt)});writeLyrText(rows)}
+$('#lyrTap').onclick=startTap;$('#lyrNext').onclick=tapNext;$('#lyrUndo').onclick=tapUndo;$('#lyrDone').onclick=endTap;
+$('#lyrSpread').onclick=spreadLyrics;$('#lyrEarly').onclick=()=>shiftLyrics(-.2);$('#lyrLate').onclick=()=>shiftLyrics(.2);
+$('#lyrClear').onclick=()=>{if(tap)endTap();writeLyrText([])};
+$('#lyrSave').onclick=()=>{const txt=$('#lyrText').value.trim();if(!txt)return say('There are no lyrics to save yet.');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt+'\n'],{type:'text/plain'}));a.download=`${songName||'lyrics'}.lrc`;document.body.append(a);a.click();a.remove();say(`Saved "${a.download}".`)};
+document.addEventListener('keydown',e=>{if(tap&&e.key==='Enter'&&!/TEXTAREA|INPUT|BUTTON|SELECT/.test(e.target.tagName)){e.preventDefault();tapNext()}});
+$('#lyrText').value=store.get('av-lyrics','');applyLyrText();
 
 renderLooks();renderTL();syncUI();setRes();requestAnimationFrame(frame);setTimeout(buildThumbs,400);
 }

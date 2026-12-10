@@ -11,7 +11,7 @@ Turn your music and pictures into a music visualizer video, right in your browse
 - Centre shapes: circle, rounded square, heart, diamond, spade, triangle and star. The round styles follow the shape's outline.
 - Particle shapes (circles, squares, diamonds, hearts, triangles, stars, spades or a mix) that can fly out of the centre, in from the edges, up, down, sideways or float everywhere.
 - Beat effects: screen shake, flash and colour changes on hits, plus beat zoom.
-- Lyrics from an `.lrc` or `.srt` file, shown in time with the song.
+- Lyrics: type or paste them and tap along with the song to time each line, or load an `.lrc`, `.srt` or plain text file. Save your timed lyrics as `.lrc`.
 - An optional logo or watermark in any corner.
 - Look changes during the song: switch looks at times you choose.
 - Ready-made looks with preview pictures, Shuffle, your own saved looks, and look codes you can send to friends.
