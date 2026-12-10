@@ -84,6 +84,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 {
 const $=s=>document.querySelector(s);
 const STYLES={bars:'Bars',mirror:'Mirror bars',line:'Smooth line',wave:'Waveform',circle:'Circle bars',cwave:'Circle wave',particles:'Particles',dots:'LED dots',rings:'Rings',blob:'Blob'};
+const PMIX=['circle','square','diamond','heart','triangle','star','spade'];
 const ROUND=new Set(['circle','cwave','particles','rings','blob']);
 const SCHEMA=[
  ['Visualizer'],
@@ -117,13 +118,17 @@ const SCHEMA=[
  {k:'shakeSrc',l:'Shake on',t:'sel',o:{bass:'Bass hits (kick drum)',all:'Any loud hit'},d:'bass'},
  {k:'shakeThr',l:'Hit threshold (higher = only big hits)',t:'rng',min:.02,max:.4,step:.01,d:.08},
  {k:'shakeRot',l:'Add a little rotation',t:'chk',d:true},
+ ['Particles'],
+ {k:'pshape',l:'Particle shape',t:'sel',o:{circle:'Circles',square:'Squares',diamond:'Diamonds',heart:'Hearts',triangle:'Triangles',star:'Stars',spade:'Spades',mix:'Mixed'},d:'circle'},
+ {k:'psize',l:'Particle size',t:'rng',min:.5,max:4,step:.1,d:1.5},
+ {k:'pspin',l:'Particles tumble as they fly',t:'chk',d:true},
  ['Animated GIFs'],
  {k:'gifSpeed',l:'GIF speed',t:'rng',min:.1,max:3,step:.05,d:1},
  {k:'gifBeat',l:'Speed up on the beat',t:'rng',min:0,max:1,step:.01,d:0},
- ['Centre picture (round styles)'],
+ ['Centre shape and picture (round styles)'],
  {k:'cover',l:'Show centre picture',t:'chk',d:true},
  {k:'coverSize',l:'Centre size',t:'rng',min:.1,max:.8,step:.01,d:.34},
- {k:'coverShape',l:'Shape',t:'sel',o:{circle:'Circle',square:'Rounded square'},d:'circle'},
+ {k:'coverShape',l:'Centre shape (the round styles follow it)',t:'sel',o:{circle:'Circle',square:'Rounded square',heart:'Heart',diamond:'Diamond',spade:'Spade',triangle:'Triangle',star:'Star'},d:'circle'},
  {k:'spin',l:'Spin',t:'rng',min:0,max:1,step:.01,d:0},
  ['Text'],
  {k:'title',l:'Title',t:'txt',d:''},
@@ -265,7 +270,32 @@ function analyse(t,f){const n=S.bars;if(d.length!==n)d=new Float32Array(n);
  bass=b>bass?b:bass+(b-bass)*.12*f}
 
 // ---- styles ----
-let cx,cy,amp,r0,coverR,n,T;
+let cx,cy,amp,r0,coverR,n,T,rot=0;
+// ---- shapes: unit-size paths (about 1 from the centre), used for the centre picture and for particles ----
+const SHAPE_PATHS=(()=>{
+ const poly=pts=>{const p=new Path2D();pts.forEach(([x,y],i)=>i?p.lineTo(x,y):p.moveTo(x,y));p.closePath();return p};
+ const heartPt=(t,flip)=>{const x=16*Math.sin(t)**3,y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);return[x,flip?y:-y]};
+ const P={};
+ P.circle=new Path2D();P.circle.arc(0,0,1,0,Math.PI*2);
+ P.square=new Path2D();P.square.roundRect(-.9,-.9,1.8,1.8,.32);
+ P.diamond=poly([[0,-1.15],[.82,0],[0,1.15],[-.82,0]]);
+ P.triangle=(()=>{const p=new Path2D(),r=1.2,c=[-90,30,150].map(a=>[Math.cos(a*Math.PI/180)*r,Math.sin(a*Math.PI/180)*r+.12]),q=.14;
+  // slightly rounded corners
+  for(let i=0;i<3;i++){const[a,b,n]=[c[i],c[(i+1)%3],c[(i+2)%3]],m=(u,v,t)=>[u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t],s0=m(b,a,q),s1=m(b,n,q);i?p.lineTo(...s0):p.moveTo(...s0);p.quadraticCurveTo(b[0],b[1],...s1)}p.closePath();return p})();
+ P.heart=poly(Array.from({length:120},(_,i)=>{const[x,y]=heartPt(i/120*Math.PI*2);return[x/15,(y+2.5)/15]}));
+ P.spade=poly([...Array.from({length:110},(_,i)=>{const t=.62+i/109*(Math.PI*2-1.24),[x,y]=heartPt(t,true);return[x/17,(y-2.5)/17]}),[-.42,1.1],[.42,1.1]]);
+ P.star=poly(Array.from({length:10},(_,i)=>{const a=-Math.PI/2+i*Math.PI/5,r=i%2?.48:1.12;return[Math.cos(a)*r,Math.sin(a)*r+.06]}));
+ return P})();
+// distance from the centre to each shape's edge, every degree, so bars and waves can follow the outline
+const PROFILE={};
+{const t=document.createElement('canvas').getContext('2d');t.setTransform(200,0,0,200,500,500);
+ for(const[name,path]of Object.entries(SHAPE_PATHS)){const pr=new Float32Array(360);
+  for(let i=0;i<360;i++){const a=i*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a);let r=.02;
+   while(r<2&&t.isPointInPath(path,500+ca*r*200,500+sa*r*200))r+=.005;pr[i]=r}PROFILE[name]=pr}}
+const prof=()=>PROFILE[S.coverShape]||PROFILE.circle;
+// edge distance in pixels at canvas angle a, following the centre shape and its spin
+function rad(a){const pr=prof();let deg=Math.round((a-rot)*180/Math.PI)%360;if(deg<0)deg+=360;return r0*pr[deg]}
+function strokeShape(c,R){c.save();c.translate(cx,cy);c.rotate(rot);c.scale(R,R);const lw=c.lineWidth;c.lineWidth=lw/R;c.lineJoin='round';c.stroke(SHAPE_PATHS[S.coverShape]||SHAPE_PATHS.circle);c.restore()}
 const DRAW={
  bars(c,f,mirror){const w=W*S.width,x0=cx-w/2,bw=w/n,gw=Math.max(1,bw*S.thick);
   for(let i=0;i<n;i++){const v=d[i];c.fillStyle=col(i/(n-1),v);c.beginPath();
@@ -279,26 +309,28 @@ const DRAW={
  wave(c){const w=W*S.width,x0=cx-w/2,N=600,st=wave.length/N;c.beginPath();
   for(let i=0;i<N;i++){const v=(wave[Math.floor(i*st)]-128)/128,x=x0+w*i/(N-1),y=cy+v*amp*1.4;i?c.lineTo(x,y):c.moveTo(x,y)}
   c.strokeStyle=grad(c,x0,x0+w);c.lineWidth=Math.max(1.5,8*S.thick)*k;c.lineJoin='round';c.stroke()},
- circle(c){const m=Math.max(32,n*2),r1=r0+6*k;c.lineCap='round';c.lineWidth=Math.max(1.5,2*Math.PI*r0/m*S.thick*.85);
-  for(let i=0;i<m;i++){const j=i<m/2?i:m-1-i,t=j/(m/2),v=d[Math.min(n-1,Math.floor(t*n))],a=i/m*Math.PI*2-Math.PI/2,len=Math.max(2*k,v*amp*.9),ca=Math.cos(a),sa=Math.sin(a);
+ circle(c){const m=Math.max(32,n*2);c.lineCap='round';c.lineWidth=Math.max(1.5,2*Math.PI*r0/m*S.thick*.85);
+  for(let i=0;i<m;i++){const j=i<m/2?i:m-1-i,t=j/(m/2),v=d[Math.min(n-1,Math.floor(t*n))],a=i/m*Math.PI*2-Math.PI/2,len=Math.max(2*k,v*amp*.9),ca=Math.cos(a),sa=Math.sin(a),r1=rad(a)+6*k;
    c.strokeStyle=col(t,v);c.beginPath();c.moveTo(cx+ca*r1,cy+sa*r1);c.lineTo(cx+ca*(r1+len),cy+sa*(r1+len));c.stroke()}},
  cwave(c){const N=360,half=wave.length/2;c.lineJoin='round';
-  for(const[s,t]of[[1,0],[-1,1]]){c.beginPath();for(let i=0;i<=N;i++){const j=i<=N/2?i:N-i,v=(wave[Math.floor(j/(N/2)*(half-1))]-128)/128,a=i/N*Math.PI*2-Math.PI/2,r=r0+(s>0?14:40)*k+s*v*amp*.5;
+  for(const[s,t]of[[1,0],[-1,1]]){c.beginPath();for(let i=0;i<=N;i++){const j=i<=N/2?i:N-i,v=(wave[Math.floor(j/(N/2)*(half-1))]-128)/128,a=i/N*Math.PI*2-Math.PI/2,r=rad(a)+(s>0?14:40)*k+s*v*amp*.5;
    const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;i?c.lineTo(x,y):c.moveTo(x,y)}c.closePath();c.strokeStyle=col(t,.8,s>0?1:.6);c.lineWidth=Math.max(1.5,6*S.thick)*k;c.stroke()}},
  particles(c,f){const spawn=Math.floor(bass*S.pulse*12+Math.random()*1.6);
-  for(let s=0;s<spawn&&P.length<800;s++){const a=Math.random()*Math.PI*2,sp=(1+Math.random()*3)*k;P.push({x:cx+Math.cos(a)*r0,y:cy+Math.sin(a)*r0,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1,sz:(1+Math.random()*3)*k*(.4+S.thick),t:Math.random()})}
+  for(let s=0;s<spawn&&P.length<800;s++){const a=Math.random()*Math.PI*2,sp=(1+Math.random()*3)*k;const rr=rad(a),ps=S.pshape==='mix'?PMIX[Math.floor(Math.random()*PMIX.length)]:S.pshape;P.push({x:cx+Math.cos(a)*rr,y:cy+Math.sin(a)*rr,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:1,sz:(1+Math.random()*3)*k*S.psize*(ps==='circle'?1:1.8),t:Math.random(),ps,rot:Math.random()*6.3,vr:(Math.random()-.5)*.15})}
   const boost=(.5+bass*bass*5*S.pulse)*f;
   for(let i=P.length-1;i>=0;i--){const p=P[i];p.x+=p.vx*boost;p.y+=p.vy*boost;p.life-=.005*f;
    if(p.life<=0||p.x<-50||p.x>W+50||p.y<-50||p.y>H+50){P.splice(i,1);continue}
-   c.fillStyle=col(p.t,p.life,p.life);c.beginPath();c.arc(p.x,p.y,p.sz*(1+bass),0,7);c.fill()}
-  c.strokeStyle=col(0,1,.9);c.lineWidth=3*k;c.beginPath();c.arc(cx,cy,r0+4*k+bass*amp*.15,0,7);c.stroke()},
+   c.fillStyle=col(p.t,p.life,p.life);const sz=p.sz*(1+bass);
+   if(p.ps==='circle'||!SHAPE_PATHS[p.ps]){c.beginPath();c.arc(p.x,p.y,sz,0,7);c.fill()}
+   else{if(S.pspin)p.rot+=p.vr*f;c.setTransform(sz,0,0,sz,p.x,p.y);c.rotate(p.rot);c.fill(SHAPE_PATHS[p.ps]);c.setTransform(1,0,0,1,0,0)}}
+  c.strokeStyle=col(0,1,.9);c.lineWidth=3*k;strokeShape(c,r0+4*k+bass*amp*.15)},
  dots(c){const cols=Math.min(n,64),rows=16,w=W*S.width,x0=cx-w/2,cw=w/cols,ch=Math.min(cw,amp*1.7/rows),sz=Math.min(cw,ch)*(.35+S.thick*.55);
   for(let i=0;i<cols;i++){const v=d[Math.floor(i/cols*n)],lit=Math.round(v*rows);
    for(let r=0;r<rows;r++){c.fillStyle=r<lit?col(r/(rows-1),1):col(r/(rows-1),0,.1);c.fillRect(x0+i*cw+(cw-sz)/2,cy-(r+1)*ch+(ch-sz)/2,sz,sz)}}},
  rings(c){const K=6;for(let q=0;q<K;q++){const a=Math.floor(q/K*n),b=Math.max(a+1,Math.floor((q+1)/K*n));let s=0;for(let i=a;i<b;i++)s+=d[i];const v=s/(b-a);
-  c.strokeStyle=col(q/(K-1),v,.25+.75*v);c.lineWidth=(1+v*10*S.thick)*k*1.5;c.beginPath();c.arc(cx,cy,r0+(q+1)*amp*.16+v*amp*.14,0,7);c.stroke()}},
- blob(c){const m=Math.max(24,Math.min(n,96)),pts=[];
-  for(let i=0;i<m;i++){const j=i<m/2?i:m-1-i,v=d[Math.min(n-1,Math.floor(j/(m/2)*n))],a=i/m*Math.PI*2-Math.PI/2,r=r0+8*k+v*amp*.8;pts.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r])}
+  c.strokeStyle=col(q/(K-1),v,.25+.75*v);c.lineWidth=(1+v*10*S.thick)*k*1.5;strokeShape(c,r0+(q+1)*amp*.16+v*amp*.14)}},
+ blob(c){const m=Math.max(72,Math.min(n*2,180)),pts=[];
+  for(let i=0;i<m;i++){const j=i<m/2?i:m-1-i,v=d[Math.min(n-1,Math.floor(j/(m/2)*n))],a=i/m*Math.PI*2-Math.PI/2,r=rad(a)+8*k+v*amp*.8;pts.push([cx+Math.cos(a)*r,cy+Math.sin(a)*r])}
   const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2];let s=mid(pts[m-1],pts[0]);c.beginPath();c.moveTo(s[0],s[1]);
   for(let i=0;i<m;i++){const e=mid(pts[i],pts[(i+1)%m]);c.quadraticCurveTo(pts[i][0],pts[i][1],e[0],e[1])}c.closePath();
   const g=c.createRadialGradient(cx,cy,r0*.5,cx,cy,r0+amp*.8);g.addColorStop(0,col(0,1,.9));g.addColorStop(1,col(1,1,.55));c.fillStyle=g;c.fill();
@@ -317,7 +349,7 @@ function draw(t){
  if(bgAnim){const fr=animFrame(bgAnim);if(fr!==bgImg){bgImg=fr;buildBg()}}
  if(coverAnim)coverImg=animFrame(coverAnim);
  analyse(t,f);n=S.bars;cx=W/2;cy=H*S.posY;amp=U*.35*S.size;
- coverR=U*S.coverSize/2*(1+bass*S.pulse*.08);r0=coverR*1.04;
+ coverR=U*S.coverSize/2*(1+bass*S.pulse*.08);r0=coverR*1.04;rot=T*S.spin*1.5;
  // screen shake: a hit is a jump in energy above its recent average; the kick decays smoothly
  const e=S.shakeSrc==='all'?d.reduce((a,b)=>a+b,0)/n:bass;eAvg+=(e-eAvg)*.06*f;
  if(e-eAvg>S.shakeThr)kick=Math.max(kick,Math.min(1,(e-eAvg)*3+.3));kick*=Math.pow(.86,f);
@@ -331,9 +363,8 @@ function draw(t){
  if(S.glow){ctx.save();ctx.filter=`blur(${S.glow*k}px)`;ctx.globalCompositeOperation='lighter';ctx.drawImage(layer,0,0);ctx.restore()}
  ctx.drawImage(layer,0,0);
  const img=coverImg||(S.useBg?bgImg:null);
- if(S.cover&&img&&(ROUND.has(S.style)||ROUND.has(S.style2))){ctx.save();ctx.translate(cx,cy);ctx.rotate(T*S.spin*1.5);ctx.beginPath();
-  S.coverShape==='circle'?ctx.arc(0,0,coverR,0,7):ctx.roundRect(-coverR,-coverR,2*coverR,2*coverR,coverR*.18);ctx.clip();
-  const s=Math.min(img.width,img.height);ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,-coverR,-coverR,2*coverR,2*coverR);ctx.restore()}
+ if(S.cover&&img&&(ROUND.has(S.style)||ROUND.has(S.style2))){ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);ctx.scale(coverR,coverR);ctx.clip(SHAPE_PATHS[S.coverShape]||SHAPE_PATHS.circle);
+  const s=Math.min(img.width,img.height),B=1.2;ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,-B,-B,2*B,2*B);ctx.restore()}
  ctx.restore();
  if(S.vig){ctx.fillStyle=vigG;ctx.fillRect(0,0,W,H)}
  drawText();

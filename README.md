@@ -7,6 +7,8 @@ Turn your music and pictures into a music visualizer video, right in your browse
 ## What it does
 - 10 visualizer styles (bars, mirror bars, smooth line, waveform, circle bars, circle wave, particles, LED dots, rings, blob). You can stack any two.
 - Background picture and centre picture, including animated GIFs that can speed up on the beat.
+- Centre shapes: circle, rounded square, heart, diamond, spade, triangle and star. The round styles follow the shape's outline.
+- Particle shapes: circles, squares, diamonds, hearts, triangles, stars, spades or a mix, with size and tumble options.
 - Beat zoom, audio-reactive screen shake, glow, colour modes, title and artist text, progress bar.
 - Ready-made looks, Shuffle, and your own saved looks.
 - A Green screen mode for keying the visualizer over other footage in a video editor.
