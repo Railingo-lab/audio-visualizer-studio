@@ -13,8 +13,13 @@ Turn your music and pictures into a music visualizer video, right in your browse
 - Particle shapes (circles, squares, diamonds, hearts, triangles, stars, spades or a mix) that can fly out of the centre, in from the edges, up, down, sideways or float everywhere.
 - Beat effects: screen shake, flash and colour changes on hits, plus beat zoom.
 - Lyrics: type or paste them and tap along with the song to time each line, or load an `.lrc`, `.srt` or plain text file. Save your timed lyrics as `.lrc`.
+- Pick colours from my picture: one button fills Colour 1, Colour 2 and the flash colour from your centre or background art.
+- A foreground picture (see-through PNG, like a character) drawn in front of the visualizer, with a beat-reactive rim glow, a beat bounce, and optional particles or bubbles floating in front of it.
+- Split bands: each layer can follow the whole song, just the bass, the middle (vocals) or the highs, so the two layers move differently.
+- Three-line lyrics: the previous and next lines shown dimmed around the active one.
+- Safe zone preview for Shorts and TikTok (never exported), and Save frame to grab a PNG thumbnail without the progress bar.
 - An optional logo or watermark in any corner.
-- Look changes during the song: switch looks at times you choose.
+- Look changes during the song: switch looks at times you choose, with an adjustable crossfade.
 - Ready-made looks with preview pictures, Shuffle, your own saved looks, and look codes you can send to friends.
 - Live mode: visualize your microphone or the sound playing on your PC, full screen.
 - A Green screen mode for keying the visualizer over other footage in a video editor.

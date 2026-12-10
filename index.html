@@ -11,6 +11,9 @@
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:minmax(0,1fr) 350px;overflow:hidden}
 main{display:flex;flex-direction:column;padding:14px;gap:10px;min-height:0}
+#safeBtn.on{background:#ff3040;border-color:#ff3040;color:#fff}
+#safe{position:absolute;pointer-events:none;outline:2px dashed #ffffff80}#safe .sz{position:absolute;background:#ff304066;border:1px solid #ff6070;color:#fff;font:600 12px system-ui;display:grid;place-items:center;text-align:center;padding:4px;text-shadow:0 1px 2px #000}
+#safe .top{left:0;right:0;top:0;height:10%}#safe .side{right:0;width:15%;top:38%;height:46%}#safe .bot{left:0;right:15%;bottom:0;height:22%}
 .stage{flex:1;min-height:0;display:grid;place-items:center;background:#08090b;border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
 #cv{display:block;box-shadow:0 10px 40px #000a}
 .drop{position:absolute;inset:0;display:none;place-items:center;background:#ff5a3c22;border:3px dashed var(--acc);border-radius:8px;font-size:22px;font-weight:600}
@@ -66,7 +69,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 @media(max-width:860px){body{grid-template-columns:1fr;grid-template-rows:60vh auto;height:auto;overflow:auto}aside{border-left:0;border-top:1px solid var(--line)}}
 </style></head><body>
 <main>
-  <div class="stage" id="stage"><canvas id="cv"></canvas><div class="drop">Drop a song or a picture</div></div>
+  <div class="stage" id="stage"><canvas id="cv"></canvas><div id="safe" hidden><div class="sz top">Top bar</div><div class="sz side">Like, comment, share buttons</div><div class="sz bot">Caption, channel name and sound</div></div><div class="drop">Drop a song or a picture</div></div>
   <div class="bar">
     <button id="play" class="main" title="Space">▶ Play</button>
     <input type="range" id="seek" min="0" max="1000" value="0" aria-label="Seek">
@@ -76,6 +79,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
     <button id="liveMic" title="Visualize your microphone live">Live: mic</button>
     <button id="livePc" title="Visualize sound playing on your PC (pick a screen or tab and tick share audio)">Live: PC audio</button>
     <button id="liveStop" hidden>Stop live</button>
+    <button id="safeBtn" title="Show where the Shorts and TikTok buttons and captions cover the video (preview only, never exported)">Safe zone</button>
+    <button id="snap" title="Save the current frame as a PNG picture for a thumbnail (the progress bar is left out)">Save frame</button>
     <button id="full" title="Show the visualizer full screen (Esc to leave)">Full screen</button>
     <div id="status">Load a song to start. You can also drag files onto the screen.</div>
   </div>
@@ -91,6 +96,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
     <div class="row2">
       <label class="file">Centre picture<input type="file" id="fCover" accept="image/*"></label>
       <button id="clrCover" title="Remove centre picture">✕</button>
+    </div>
+    <div class="row2">
+      <label class="file">Foreground picture (see-through PNG)<input type="file" id="fFg" accept="image/*"></label>
+      <button id="clrFg" title="Remove foreground picture">✕</button>
     </div>
     <div class="row2">
       <label class="file">Lyrics (.lrc or .srt)<input type="file" id="fLyr" accept=".lrc,.srt,.txt"></label>
@@ -113,6 +122,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
   <p class="sub">Before the first change the song uses your current look. Times are m:ss, like 1:05.</p>
   <div id="tl"></div>
   <div class="chips"><button id="tlAdd">Add change at current time</button></div>
+  <label>Crossfade between looks <output id="tlFadeO"></output><input type="range" id="tlFade" min="0" max="3" step="0.1"></label>
   <div id="controls"></div>
 </aside>
 <script src="mp4-muxer.min.js"></script>
@@ -120,12 +130,15 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
 {
 const $=s=>document.querySelector(s);
 const STYLES={bars:'Bars',mirror:'Mirror bars',line:'Smooth line',wave:'Waveform',circle:'Circle bars',cwave:'Circle wave',particles:'Particles',dots:'LED dots',rings:'Rings',blob:'Blob',fire:'Flames',stars:'Starfield',spectro:'Spectrogram',plasma:'Plasma',ridges:'Ridgelines',spiral:'Spiral',scope:'Vector scope',waves:'Waves',ripples:'Ripples',bubbles:'Bubbles'};
+const BANDS={all:'The whole song',bass:'Bass (kick drum, bass line)',mids:'Middle (vocals, guitars)',highs:'Highs (hi-hats, sparkle)'};
 const PMIX=['circle','square','diamond','heart','triangle','star','spade'];
 const ROUND=new Set(['circle','cwave','particles','rings','blob','spiral']);
 const SCHEMA=[
  ['Visualizer'],
  {k:'style',l:'Style',t:'sel',o:STYLES,d:'circle'},
  {k:'style2',l:'Second layer',t:'sel',o:{none:'None',...STYLES},d:'none'},
+ {k:'band1',l:'Layer 1 reacts to',t:'sel',o:BANDS,d:'all'},
+ {k:'band2',l:'Second layer reacts to',t:'sel',o:BANDS,d:'all'},
  {k:'bars',l:'Bars',t:'rng',min:16,max:256,step:1,d:96},
  {k:'posY',l:'Vertical position',t:'rng',min:.1,max:.95,step:.01,d:.5},
  {k:'size',l:'Size',t:'rng',min:.2,max:1.6,step:.01,d:.7},
@@ -140,6 +153,7 @@ const SCHEMA=[
  {k:'fall',l:'Fall speed',t:'rng',min:.005,max:.2,step:.005,d:.04},
  {k:'pulse',l:'Bass pulse',t:'rng',min:0,max:2,step:.05,d:1},
  ['Colour'],
+ {t:'html',h:'<div class="chips"><button id="autoPal" type="button" title="Sample the main and accent colours from your centre or background picture">Pick colours from my picture</button></div>'},
  {k:'cmode',l:'Colour mode',t:'sel',o:{gradient:'Gradient across',energy:'By loudness',rainbow:'Rainbow',solid:'Solid'},d:'gradient'},
  {k:'c1',l:'Colour 1',t:'col',d:'#ff2e88'},
  {k:'c2',l:'Colour 2',t:'col',d:'#29d3ff'},
@@ -178,6 +192,15 @@ const SCHEMA=[
  {k:'coverSize',l:'Centre size',t:'rng',min:.1,max:.8,step:.01,d:.34},
  {k:'coverShape',l:'Centre shape (the round styles follow it)',t:'sel',o:{circle:'Circle',square:'Rounded square',heart:'Heart',diamond:'Diamond',spade:'Spade',triangle:'Triangle',star:'Star'},d:'circle'},
  {k:'spin',l:'Spin',t:'rng',min:0,max:1,step:.01,d:0},
+ ['Foreground picture'],
+ {t:'html',h:'<p class="sub">A see-through PNG (a character or cut-out) drawn in front of the visualizer. Load it at the top with the other files.</p>'},
+ {k:'fgSize',l:'Foreground size',t:'rng',min:.15,max:1.3,step:.01,d:.7},
+ {k:'fgX',l:'Across (left to right)',t:'rng',min:0,max:1,step:.01,d:.5},
+ {k:'fgY',l:'Bottom edge height (1 = screen bottom)',t:'rng',min:.3,max:1.2,step:.01,d:1},
+ {k:'fgPulse',l:'Bounce on the beat',t:'rng',min:0,max:1,step:.01,d:.3},
+ {k:'fgGlow',l:'Rim glow on the beat',t:'rng',min:0,max:1,step:.01,d:.5},
+ {k:'fgGlowCol',l:'Rim glow colour',t:'sel',o:{c2:'Colour 2',c1:'Colour 1',white:'White'},d:'c2'},
+ {k:'fgFront',l:'Floating in front of the picture',t:'sel',o:{none:'Nothing',particles:'Particles',bubbles:'Bubbles'},d:'none'},
  ['Text'],
  {k:'title',l:'Title',t:'txt',d:''},
  {k:'artist',l:'Artist',t:'txt',d:''},
@@ -194,6 +217,7 @@ const SCHEMA=[
 <p class="sub" id="lyrInfo" aria-live="polite"></p>`},
  {k:'lyrPos',l:'Lyrics position',t:'sel',o:{bottom:'Bottom',middle:'Middle',top:'Top'},d:'bottom'},
  {k:'lyrSize',l:'Lyrics size',t:'rng',min:.02,max:.09,step:.005,d:.045},
+ {k:'lyrLines',l:'Lyrics layout',t:'sel',o:{one:'Current line only',three:'Previous and next lines too (dimmed)'},d:'one'},
  ['Logo (optional)'],
  {k:'logoPos',l:'Logo position',t:'sel',o:{br:'Bottom right',bl:'Bottom left',tr:'Top right',tl:'Top left'},d:'br'},
  {k:'logoSize',l:'Logo size',t:'rng',min:.04,max:.4,step:.01,d:.12},
@@ -238,9 +262,9 @@ const PRESETS={
 // Every look except Green screen starts from the defaults, so background, vignette and progress bar come back.
 // Text, export settings and screen shake are kept as you set them.
 const KEEP=['title','artist','font','tpos','tcol','resQ','shape','fps','quality','mute','shake','shakeSrc','shakeThr','shakeRot',
- 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed','edge','edgeH','edgeCol'];
+ 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed','edge','edgeH','edgeCol','lyrLines','fgSize','fgX','fgY','fgPulse','fgGlow','fgGlowCol','fgFront'];
 // the settings a look change during the song is allowed to switch
-const VISKEYS=['style','style2','cmode','c1','c2','glow','posY','size','width','thick','pulse','trail','trailZoom','trailSpin','pshape','pfrom','psize','pspin','coverShape'];
+const VISKEYS=['style','style2','cmode','c1','c2','glow','posY','size','width','thick','pulse','trail','trailZoom','trailSpin','pshape','pfrom','psize','pspin','coverShape','band1','band2'];
 const lookFrom=L=>Object.fromEntries(Object.entries(L).filter(([k])=>!KEEP.includes(k)&&k in DEF));
 const LOOKBASE=Object.fromEntries(Object.entries(DEF).filter(([k])=>!KEEP.includes(k)));
 const OVERLAYS={'Green screen':1
@@ -336,8 +360,10 @@ let W,H,U,k,vigG;
 // 480p is 854 x 480 for 16:9; the short side is the chosen resolution
 function setRes(){const q=+S.resQ,long=Math.round(q*16/9/2)*2;[W,H]=S.shape==='tall'?[q,long]:S.shape==='square'?[q,q]:[long,q];for(const c of[cv,layer,bgc,tA,tB]){c.width=W;c.height=H}U=Math.min(W,H);k=U/1080;
  vigG=ctx.createRadialGradient(W/2,H/2,U*.35,W/2,H/2,Math.hypot(W,H)/2);vigG.addColorStop(0,'rgba(0,0,0,0)');vigG.addColorStop(1,'rgba(0,0,0,.6)');buildBg();fit()}
-function fit(){const st=$('#stage'),s=Math.min((st.clientWidth-20)/W,(st.clientHeight-20)/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px'}
+function fit(){const st=$('#stage'),s=Math.min((st.clientWidth-20)/W,(st.clientHeight-20)/H);cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+ const sf=$('#safe');if(sf){sf.style.width=W*s+'px';sf.style.height=H*s+'px';sf.style.left=(st.clientWidth-W*s)/2+'px';sf.style.top=(st.clientHeight-H*s)/2+'px'}}
 new ResizeObserver(fit).observe($('#stage'));
+let fgImg=null,fgAnim=null,PF=[],BF=[];
 let bgImg=null,coverImg=null,bgAnim=null,coverAnim=null,gifClock=0,bgVideo=null,logoImg=null,LYR=[];
 const dims=i=>[i.videoWidth||i.width,i.videoHeight||i.height];
 // An animated picture is {frames:[{img,end}],total} with frame end times in ms.
@@ -565,7 +591,20 @@ function frame(t){
  try{draw(t)}catch(e){console.error(e)}
 }
 // one frame, with any timed look change from "Look changes during the song" laid over your settings
-function draw(t){const base=S,ov=tlLook();if(ov)S={...base,...ov};updColors();try{drawCore(t)}finally{S=base}}
+// split bands: a layer can follow only part of the spectrum, stretched across all its bars, with its own beat
+const BANDR={bass:[0,.22,1],mids:[.18,.6,1.35],highs:[.5,1,1.9]},bandBuf={};
+function bandSwap(bd){const[a,b,g]=BANDR[bd],src=d,N=src.length,out=bandBuf[bd]&&bandBuf[bd].length===N?bandBuf[bd]:(bandBuf[bd]=new Float32Array(N));let sum=0;
+ for(let i=0;i<N;i++){const x=(a+(b-a)*i/Math.max(1,N-1))*(N-1),i0=Math.floor(x),fr=x-i0,v=src[i0]*(1-fr)+src[Math.min(N-1,i0+1)]*fr;out[i]=Math.min(1,v*g);sum+=out[i]}
+ d=out;if(bd!=='bass')bass=Math.min(1,Math.pow(sum/N,1.3)*1.6)}
+// crossfade: at a timeline look change the last frame of the old look fades out over the new one
+const snapC=document.createElement('canvas'),snapX=snapC.getContext('2d');let fadeName,fadeOn=false,fadeT0=0;
+const tlFadeOn=()=>TL.on&&TL.rows.length&&(TL.fade??1)>0&&!thumbMode;
+function draw(t){const base=S,ov=tlLook();
+ if(!thumbMode){if(tlName!==fadeName){if(fadeName!==undefined&&tlFadeOn()&&snapC.width===W&&snapC.height===H){fadeOn=true;fadeT0=curTime()}fadeName=tlName}}
+ if(ov)S={...base,...ov};updColors();try{drawCore(t)}finally{S=base}}
+function fadeStep(){if(!tlFadeOn()){fadeOn=false;return}
+ if(fadeOn){const p=(curTime()-fadeT0)/(TL.fade??1);if(p<0||p>=1)fadeOn=false;else{ctx.save();ctx.globalAlpha=1-p*p*(3-2*p);ctx.drawImage(snapC,0,0);ctx.restore();return}}
+ if(snapC.width!==W||snapC.height!==H){snapC.width=W;snapC.height=H}snapX.clearRect(0,0,W,H);snapX.drawImage(cv,0,0)}
 function drawCore(t){
  const f=Math.min(3,(t-last)/16.67);last=t;T=t/1000;hue=(hue+.3*f)%360;
  gifClock+=f*16.67*S.gifSpeed*(1+bass*S.gifBeat*3);
@@ -584,7 +623,7 @@ function drawCore(t){
   if(S.shakeRot)ctx.rotate(Math.sin(ph*.97)*kick*S.shake*.035);ctx.translate(-W/2,-H/2)}
  const z=1+bass*S.zoom*.12+S.shake*.1;ctx.drawImage(bgc,W/2-W*z/2,H/2-H*z/2,W*z,H*z);
  if(S.useBg&&bgImg&&S.dark){ctx.fillStyle=`rgba(0,0,0,${S.dark})`;ctx.fillRect(0,0,W,H)}
- lc.clearRect(0,0,W,H);for(const st of[S.style,S.style2])if(DRAW[st]){lc.save();DRAW[st](lc,f);lc.restore()}
+ lc.clearRect(0,0,W,H);for(const[st,bd]of[[S.style,S.band1],[S.style2,S.band2]])if(DRAW[st]){const kd=d,kb=bass;if(bd&&bd!=='all')bandSwap(bd);lc.save();try{DRAW[st](lc,f)}finally{lc.restore();d=kd;bass=kb}}
  // echo trails: last frame, slightly zoomed and turned, fades under the new one
  let out=layer;
  if(S.trail>0){const cur=trailFlip?tA:tB,prev=trailFlip?tB:tA,x=cur.getContext('2d');trailFlip=!trailFlip;
@@ -596,8 +635,9 @@ function drawCore(t){
  const img=coverImg||(S.useBg?bgImg:null);
  if(S.cover&&img&&(ROUND.has(S.style)||ROUND.has(S.style2))){ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);ctx.scale(coverR,coverR);ctx.clip(SHAPE_PATHS[S.coverShape]||SHAPE_PATHS.circle);
   const[iw,ih]=dims(img),s=Math.min(iw,ih),B=1.2;if(s)ctx.drawImage(img,(iw-s)/2,(ih-s)/2,s,s,-B,-B,2*B,2*B);ctx.restore()}
- drawEdge(f);
+ drawFg(f);drawEdge(f);
  ctx.restore();
+ fadeStep();
  if(S.vig){ctx.fillStyle=vigG;ctx.fillRect(0,0,W,H)}
  if(flashA>.01){ctx.save();ctx.globalAlpha=Math.min(.7,flashA*.6);ctx.fillStyle=S.flashCol==='white'?'#fff':S.flashCol==='c1'?col(0):col(1);ctx.fillRect(0,0,W,H);ctx.restore()}
  drawText();drawLyrics();drawLogo();
@@ -609,6 +649,12 @@ function drawCore(t){
  if(!rendering&&!thumbMode)updateTransport();
 }
 // bottom edge: flames or water waves along the bottom, over any look, with their own height and colours
+function drawFg(f){
+ if(fgAnim)fgImg=animFrame(fgAnim);
+ if(fgImg&&!thumbMode){const[iw,ih]=dims(fgImg);if(iw&&ih){const h=H*S.fgSize*(1+bass*S.fgPulse*.07*S.pulse),w=iw/ih*h,x=W*S.fgX-w/2,y=H*S.fgY-h;
+  ctx.save();if(S.fgGlow>0){ctx.shadowColor=S.fgGlowCol==='white'?'#fff':S.fgGlowCol==='c1'?S.c1:S.c2;ctx.shadowBlur=U*.035*S.fgGlow*(.25+bass*1.8*S.pulse+kick*.6);ctx.drawImage(fgImg,x,y,w,h)}
+  ctx.drawImage(fgImg,x,y,w,h);ctx.restore()}}
+ if(S.fgFront!=='none'&&DRAW[S.fgFront]){const kP=P,kB=BUB;P=PF;BUB=BF;ctx.save();try{DRAW[S.fgFront](ctx,f)}finally{ctx.restore();PF=P;BF=BUB;P=kP;BUB=kB}}}
 let edgeMode=false;
 const EDGE_COLS={fire:['#e8200c','#ffc21a'],waves:['#0b3d91','#3fd0ff']};
 function drawEdge(f){if(S.edge==='none'||!DRAW[S.edge]||S.style===S.edge||S.style2===S.edge)return;
@@ -627,10 +673,23 @@ function clipRange(dur){let a=parseTime(S.clipStart)??0,b=parseTime(S.clipEnd)??
 function fadeLevel(now,a,b){let g=1;if(S.fadeIn>0)g=Math.min(g,(now-a)/S.fadeIn);if(S.fadeOut>0)g=Math.min(g,(b-now)/S.fadeOut);return Math.max(0,Math.min(1,g))}
 function wrapText(t,max){const out=[];let line='';for(const w of t.split(/\s+/)){const tr=line?line+' '+w:w;if(ctx.measureText(tr).width>max&&line){out.push(line);line=w}else line=tr}if(line)out.push(line);return out}
 function drawLyrics(){if(!LYR.length||thumbMode)return;const now=curTime(),l=LYR.find(x=>now>=x.t&&now<x.e);if(!l)return;
+ if(S.lyrLines==='three')return drawLyrics3(l,now);
  const a=Math.max(0,Math.min(1,(now-l.t)/.25,(l.e-now)/.25)),sz=U*S.lyrSize;ctx.save();ctx.globalAlpha=a;ctx.font=`700 ${sz}px "${S.font}",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
  const lines=wrapText(l.text,W*.86),y0=(S.lyrPos==='top'?H*.17:S.lyrPos==='middle'?H*.5:H*.8)-(lines.length-1)*sz*.6;
  ctx.lineJoin='round';ctx.lineWidth=sz*.14;ctx.strokeStyle='rgba(0,0,0,.75)';ctx.fillStyle=S.tcol;
  lines.forEach((s2,i)=>{ctx.strokeText(s2,W/2,y0+i*sz*1.2);ctx.fillText(s2,W/2,y0+i*sz*1.2)});ctx.restore()}
+// three-line mode: the active line in full, the lines before and after smaller and dimmed
+function drawLyrics3(l,now){const i=LYR.indexOf(l),pv=LYR[i-1],nx=LYR[i+1],sz=U*S.lyrSize,sm=sz*.72;
+ const joinedIn=pv&&l.t-pv.e<.05,joinedOut=nx&&nx.t-l.e<.05,inA=joinedIn?1:Math.min(1,(now-l.t)/.25),outA=joinedOut?1:Math.min(1,(l.e-now)/.25),cur=Math.min(1,(now-l.t)/.3);
+ const fnt=z=>`700 ${z}px "${S.font}",sans-serif`,blocks=[];
+ const add=(t,z,a)=>{ctx.font=fnt(z);blocks.push({lines:wrapText(t,W*.86),z,a})};
+ ctx.save();if(pv&&joinedIn)add(pv.text,sm,.38);add(l.text,sz,.4+.6*cur);if(nx)add(nx.text,sm,.38);
+ const gap=sz*.35,tot=blocks.reduce((s2,b)=>s2+b.lines.length*b.z*1.2,0)+gap*(blocks.length-1);
+ let y=S.lyrPos==='top'?H*.08:S.lyrPos==='middle'?H*.5-tot/2:H*.92-(S.prog?8*k:0)-tot;
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineJoin='round';ctx.strokeStyle='rgba(0,0,0,.75)';ctx.fillStyle=S.tcol;
+ for(const b of blocks){ctx.font=fnt(b.z);ctx.lineWidth=b.z*.14;ctx.globalAlpha=b.a*Math.max(0,Math.min(inA,outA));
+  for(const s2 of b.lines){const yy=y+b.z*.6;ctx.strokeText(s2,W/2,yy);ctx.fillText(s2,W/2,yy);y+=b.z*1.2}y+=gap}
+ ctx.restore()}
 function drawLogo(){if(!logoImg||thumbMode)return;const[iw,ih]=dims(logoImg),s=U*S.logoSize/Math.max(iw,ih),w=iw*s,h=ih*s,m=U*.04;
  const x=S.logoPos[1]==='r'?W-m-w:m,y=S.logoPos[0]==='t'?m:H-m-h-(S.prog?8*k:0);ctx.save();ctx.globalAlpha=S.logoAlpha;ctx.drawImage(logoImg,x,y,w,h);ctx.restore()}
 // lyrics files: .lrc ([m:ss.xx] lines) or .srt (numbered blocks with --> times)
@@ -669,7 +728,7 @@ async function loadImg(file,cb){
   if(a){cb(a.frames[0].img,a);showLoaded();return say(`Animated picture loaded: ${a.frames.length} frames, ${(a.total/1000).toFixed(1)} s loop.`)}
   if(file.type==='image/gif'&&!('ImageDecoder' in window))say('This browser can only show the first frame of a GIF. Open the page in Chrome or Edge to animate it.')}
  const img=new Image();img.onload=()=>{cb(img,null);showLoaded()};img.onerror=()=>say('That picture could not be opened.');img.src=URL.createObjectURL(file)}
-function showLoaded(){$('#loaded').textContent=[songName&&`Song: ${songName}`,bgImg&&(bgVideo?'background video':bgAnim?'animated background':'background picture'),coverImg&&(coverAnim?'animated centre picture':'centre picture'),LYR.length&&`lyrics (${LYR.length} lines)`,logoImg&&'logo'].filter(Boolean).join(' · ')||'Nothing loaded yet.'}
+function showLoaded(){$('#loaded').textContent=[songName&&`Song: ${songName}`,bgImg&&(bgVideo?'background video':bgAnim?'animated background':'background picture'),coverImg&&(coverAnim?'animated centre picture':'centre picture'),fgImg&&'foreground picture',LYR.length&&`lyrics (${LYR.length} lines)`,logoImg&&'logo'].filter(Boolean).join(' · ')||'Nothing loaded yet.'}
 $('#fAudio').onchange=e=>e.target.files[0]&&loadAudio(e.target.files[0]);
 const setBg=(i,a)=>{if(bgVideo){bgVideo.pause();bgVideo=null}bgImg=i;bgAnim=a;buildBg()},setCover=(i,a)=>{coverImg=i;coverAnim=a};
 function loadBgVideo(file){const v=document.createElement('video');v.muted=true;v.loop=true;v.playsInline=true;v.preload='auto';
@@ -684,6 +743,29 @@ $('#fLogo').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],i=>{logoImg
 $('#clrLogo').onclick=()=>{logoImg=null;$('#fLogo').value='';showLoaded()};
 $('#fCover').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],setCover);
 $('#clrBg').onclick=()=>{setBg(null,null);$('#fBg').value='';showLoaded()};
+$('#fFg').onchange=e=>e.target.files[0]&&loadImg(e.target.files[0],(i,a)=>{fgImg=i;fgAnim=a;say('Foreground picture loaded. Adjust it in the Foreground picture section.')});
+$('#clrFg').onclick=()=>{fgImg=null;fgAnim=null;$('#fFg').value='';showLoaded()};
+// auto palette: the most common vivid hue becomes Colour 1, the strongest clearly different hue Colour 2
+$('#autoPal').onclick=()=>{const img=coverImg||bgImg;if(!img)return say('Load a centre or background picture first.');
+ const[iw,ih]=dims(img);if(!iw)return say('That picture is not ready yet.');const c=off(64,64),x=c.getContext('2d');x.drawImage(img,0,0,64,64);
+ let px;try{px=x.getImageData(0,0,64,64).data}catch{return say('Could not read the colours of that picture.')}
+ const bins=Array.from({length:24},()=>({w:0,r:0,g:0,b:0}));
+ for(let i=0;i<px.length;i+=4){const r=px[i]/255,g=px[i+1]/255,b=px[i+2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,dl=mx-mn;
+  if(px[i+3]<128||dl<.08||l<.1||l>.94)continue;const sat=dl/(1-Math.abs(2*l-1));if(sat<.2)continue;
+  let h=mx===r?((g-b)/dl)%6:mx===g?(b-r)/dl+2:(r-g)/dl+4;h=(h*60+360)%360;const bn=bins[Math.floor(h/15)%24],w=sat*sat;bn.w+=w;bn.r+=px[i]*w;bn.g+=px[i+1]*w;bn.b+=px[i+2]*w}
+ const sm=bins.map((b,i)=>({i,w:b.w+.5*(bins[(i+23)%24].w+bins[(i+1)%24].w)})).sort((a,b)=>b.w-a.w);
+ if(!sm[0].w)return say('That picture has no strong colours to pick from. Try another picture, or set the colours by hand.');
+ const hex=i=>{const b=bins[i].w?bins[i]:[bins[(i+23)%24],bins[(i+1)%24]].sort((a,b)=>b.w-a.w)[0];let[r,g,bb]=[b.r/b.w,b.g/b.w,b.b/b.w];
+  const mx=Math.max(r,g,bb),boost=mx<170?170/mx:1;return'#'+[r,g,bb].map(v=>Math.round(Math.min(255,v*boost)).toString(16).padStart(2,'0')).join('')};
+ const first=sm[0].i,dist=j=>Math.min(Math.abs(j-first),24-Math.abs(j-first)),second=sm.find(b=>dist(b.i)>=3&&b.w>sm[0].w*.04);
+ S.c1=hex(first);if(second)S.c2=hex(second.i);else{const v=parseInt(S.c1.slice(1),16),m=c2=>Math.round(c2+(255-c2)*.55);S.c2='#'+[v>>16,(v>>8)&255,v&255].map(c2=>m(c2).toString(16).padStart(2,'0')).join('')}
+ S.flashCol='c2';afterChange(['c1','c2','flashCol']);syncUI();say(`Colours picked from your ${coverImg?'centre':'background'} picture. Colour 1, Colour 2 and the flash colour were set.`)};
+// safe zone preview overlay (CSS on top of the canvas, so it never ends up in a video)
+$('#safeBtn').onclick=()=>{const sf=$('#safe');sf.hidden=!sf.hidden;$('#safeBtn').classList.toggle('on',!sf.hidden);fit();
+ if(!sf.hidden)say(S.shape==='tall'?'Red areas get covered by the Shorts and TikTok buttons and captions. Keep titles and lyrics out of them.':'Safe zones matter for vertical videos. Set Shape to Vertical 9:16 in Video export to plan a Short or TikTok.')};
+// save the current frame as a PNG, without the progress bar
+$('#snap').onclick=()=>{const keep=S;S={...S,prog:false};try{draw(performance.now())}finally{S=keep}
+ cv.toBlob(b=>{if(!b)return say('Could not save the frame.');const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`${S.title||songName||'visualizer'} - frame.png`;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);say('Frame saved as a PNG picture.')},'image/png')};
 $('#clrCover').onclick=()=>{setCover(null,null);$('#fCover').value='';showLoaded()};
 let dragN=0;
 addEventListener('dragenter',e=>{e.preventDefault();dragN++;document.body.classList.add('dragging')});
@@ -731,6 +813,8 @@ function renderTL(){$('#tlOn').checked=!!TL.on;
  tlName=undefined}
 const saveTL=()=>{store.set('av-timeline',TL);tlName=undefined};
 $('#tlOn').onchange=e=>{TL.on=e.target.checked;saveTL()};
+{const fv=()=>$('#tlFadeO').textContent=(TL.fade??1)>0?(TL.fade??1).toFixed(1)+' s':'off';$('#tlFade').value=TL.fade??1;fv();
+ $('#tlFade').oninput=e=>{TL.fade=+e.target.value;fv();store.set('av-timeline',TL)}}
 $('#tl').addEventListener('input',e=>{const i=e.target.dataset.i;if(i==null)return;TL.rows[i][e.target.dataset.f]=e.target.value;saveTL()});
 $('#tl').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;TL.rows.splice(+b.dataset.del,1);saveTL();renderTL()});
 $('#tlAdd').onclick=()=>{TL.rows.push({t:tmFine(audio.currentTime||0),look:lookNames()[0]});TL.rows.sort((a,b)=>(parseTime(a.t)??0)-(parseTime(b.t)??0));TL.on=true;saveTL();renderTL()};
@@ -757,11 +841,11 @@ $('#useCode').onclick=()=>{const o=decodeLook($('#codeIn').value);if(!o)return s
 
 // ---- preview pictures for the look buttons ----
 function makeThumb(look){
- const keep={S,P,STARS,RH,heat,BUB,rA,rB,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn},dk=d.slice();
+ const keep={S,P,PF,BF,STARS,RH,heat,BUB,rA,rB,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn},dk=d.slice();
  thumbMode=true;S={...S,...LOOKBASE,...look,resQ:'180',shape:'wide',title:'',artist:'',prog:false,shake:0,flash:0,beatColor:'off',vig:true};
  try{setRes();P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;colKey='';updColors();let t=5000;last=t;for(let i=0;i<45;i++){t+=33;drawCore(t)}return cv.toDataURL('image/jpeg',.72)}
  catch(e){console.error(e);return null}
- finally{({S,P,STARS,RH,heat,BUB,rA,rB,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn}=keep);d=dk;thumbMode=false;colKey='';updColors();setRes()}}
+ finally{({S,P,PF,BF,STARS,RH,heat,BUB,rA,rB,last,hueOff,bass,kick,eAvg,flashA,gifClock,trailFlip,hitOn}=keep);d=dk;thumbMode=false;colKey='';updColors();setRes()}}
 function buildThumbs(){const jobs=[...Object.keys(PRESETS).filter(n2=>!OVERLAYS[n2]).map(n2=>['p:'+n2,PRESETS[n2]]),...Object.keys(LOOKS).map(n2=>['m:'+n2,lookFrom(LOOKS[n2])])];
  const step=()=>{if(rendering||recording)return setTimeout(step,2000);const job=jobs.shift();if(!job)return renderLooks();const u=makeThumb(job[1]);if(u)THUMBS[job[0]]=u;setTimeout(step,30)};step()}
 
@@ -827,7 +911,7 @@ async function renderExport(){
   const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);
   const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(acf);
   // start every export from the same state
-  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
+  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;PF=[];BF=[];fadeName=undefined;fadeOn=false;gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
   const s0=Math.floor(t0*sr),s1=Math.floor(t1*sr),dt=1000/fps,started=performance.now();let aPos=s0,tt=1000;last=tt;
   for(let i=0;i<N;i++){
    if(renderCancel)throw new Error('cancel');if(err)throw err;
