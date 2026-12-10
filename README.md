@@ -7,19 +7,29 @@ Turn your music and pictures into a music visualizer video, right in your browse
 ## What it does
 - 17 visualizer styles: bars, mirror bars, smooth line, waveform, circle bars, circle wave, particles, LED dots, rings, blob, flames, starfield, spectrogram, plasma, ridgelines, spiral and vector scope. You can stack any two.
 - Echo trails that smear motion with zoom and spin, for a classic media-player feel.
-- Background picture and centre picture, including animated GIFs that can speed up on the beat.
+- Background picture, animated GIF or looping video, plus a centre picture.
 - Centre shapes: circle, rounded square, heart, diamond, spade, triangle and star. The round styles follow the shape's outline.
-- Particle shapes: circles, squares, diamonds, hearts, triangles, stars, spades or a mix, with size and tumble options. Particles can fly out of the centre, in from the edges, up from the bottom, down from the top, in from either side, or float everywhere.
-- Beat zoom, audio-reactive screen shake, glow, colour modes, title and artist text, progress bar.
-- Ready-made looks, Shuffle, and your own saved looks.
+- Particle shapes (circles, squares, diamonds, hearts, triangles, stars, spades or a mix) that can fly out of the centre, in from the edges, up, down, sideways or float everywhere.
+- Beat effects: screen shake, flash and colour changes on hits, plus beat zoom.
+- Lyrics from an `.lrc` or `.srt` file, shown in time with the song.
+- An optional logo or watermark in any corner.
+- Look changes during the song: switch looks at times you choose.
+- Ready-made looks with preview pictures, Shuffle, your own saved looks, and look codes you can send to friends.
+- Live mode: visualize your microphone or the sound playing on your PC, full screen.
 - A Green screen mode for keying the visualizer over other footage in a video editor.
-- Export to MP4 (or WebM) at 480p, 720p, 1080p, 1440p or 4K, in landscape 16:9, vertical 9:16 (Shorts, TikTok) or square, at 30 or 60 fps.
+
+## Exporting
+- Fast render (Chrome or Edge): renders every frame, usually faster than the song plays, with no stutter. You can use other windows while it works.
+- Export the whole song or just part of it, with fade in and fade out.
+- 480p, 720p, 1080p, 1440p or 4K, in landscape 16:9, vertical 9:16 (Shorts, TikTok) or square, at 30 or 60 fps.
+- Older browsers fall back to real-time recording.
 
 ## How to use it
-1. Load a song (an audio file, or a video file to use its sound), and a picture if you want one. You can also drag files onto the screen.
+1. Load a song (an audio file, or a video file to use its sound), and a picture or video if you want one. You can also drag files onto the screen.
 2. Pick a look and adjust the settings.
-3. Press **Export video**. It records in real time, so keep the tab open and in front until it finishes. The video lands in your Downloads folder.
+3. Press **Export video** and choose where to save the MP4.
 
-Works best in Chrome or Edge. Animated GIFs need Chrome or Edge.
+Works best in Chrome or Edge. You can also download the files and open `index.html` straight from your computer.
 
-You can also download `index.html` and open it straight from your computer; it works offline.
+## Credits
+MP4 files are written with [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) by Vanilagy (MIT License), included as `mp4-muxer.min.js`.
