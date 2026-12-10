@@ -37,6 +37,11 @@ label output{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
 label.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 label.row input[type=checkbox]{order:-1;margin-right:auto}
 label.row.chk{justify-content:flex-start}
+.rv{display:none;min-height:0;padding:0 7px;margin:0 6px;font-size:14px;line-height:22px;border-radius:4px;vertical-align:middle;color:var(--ink)}
+label.changed .rv{display:inline-flex}
+label.row .rv{margin-left:auto;margin-right:8px}label.row.chk .rv{margin-left:8px}
+aside h3{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rs{min-height:0;padding:3px 9px;font-size:12px;color:var(--dim);font-weight:400}
 label.row.chk input[type=checkbox]{margin-right:4px}
 .save button{white-space:nowrap}
 select,input[type=text]{display:block;width:100%;margin-top:4px;font:inherit;font-size:15px;color:var(--ink);background:#0f1115;border:1px solid #333743;border-radius:6px;padding:7px 8px}
@@ -234,30 +239,42 @@ const THUMBS={};let tlName,tlObj=null,TL=store.get('av-timeline',{on:true,rows:[
 
 // ---- controls ----
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// each section heading gets a Reset button; each setting gets a ↺ button that shows once it differs from its default
+const SECTIONS=[];
 $('#controls').innerHTML=SCHEMA.map(f=>{
- if(Array.isArray(f))return `<h3>${f[0]}</h3>`;
+ if(Array.isArray(f)){SECTIONS.push([]);return `<h3>${f[0]}<button type="button" class="rs" data-sec="${SECTIONS.length-1}" title="Put every setting in this section back to its default">Reset</button></h3>`}
  if(f.t==='html')return f.h;
- const id='f_'+f.k;
- if(f.t==='sel')return `<label>${f.l}<select id="${id}">${Object.entries(f.o).map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
- if(f.t==='rng')return `<label>${f.l}<output id="o_${f.k}"></output><input type="range" id="${id}" min="${f.min}" max="${f.max}" step="${f.step}"></label>`;
- if(f.t==='col')return `<label class="row">${f.l}<input type="color" id="${id}"></label>`;
- if(f.t==='chk')return `<label class="row chk"><input type="checkbox" id="${id}">${f.l}</label>`;
- return `<label>${f.l}<input type="text" id="${id}"></label>`;
+ SECTIONS[SECTIONS.length-1].push(f.k);
+ const id='f_'+f.k,rv=`<button type="button" class="rv" data-reset="${f.k}" title="Back to default" aria-label="Reset ${f.l} to default">↺</button>`;
+ if(f.t==='sel')return `<label>${f.l}${rv}<select id="${id}">${Object.entries(f.o).map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label>`;
+ if(f.t==='rng')return `<label>${f.l}${rv}<output id="o_${f.k}"></output><input type="range" id="${id}" min="${f.min}" max="${f.max}" step="${f.step}"></label>`;
+ if(f.t==='col')return `<label class="row">${f.l}${rv}<input type="color" id="${id}"></label>`;
+ if(f.t==='chk')return `<label class="row chk"><input type="checkbox" id="${id}">${f.l}${rv}</label>`;
+ return `<label>${f.l}${rv}<input type="text" id="${id}"></label>`;
 }).join('');
 const fmtN=v=>Number.isInteger(v)?v:Math.abs(v)<.1?v.toFixed(3):v.toFixed(2);
-function syncUI(){for(const f of FIELDS){const el=$('#f_'+f.k);if(f.t==='chk')el.checked=!!S[f.k];else el.value=S[f.k];if(f.t==='rng')$('#o_'+f.k).textContent=fmtN(+S[f.k])}markGreen()}
+const isDef=f=>f.t==='rng'?Math.abs(+S[f.k]-f.d)<1e-9:f.t==='chk'?!!S[f.k]===!!f.d:String(S[f.k]).toLowerCase()===String(f.d).toLowerCase();
+const markChanged=f=>$('#f_'+f.k).closest('label').classList.toggle('changed',!isDef(f));
+function syncUI(){for(const f of FIELDS){const el=$('#f_'+f.k);if(f.t==='chk')el.checked=!!S[f.k];else el.value=S[f.k];if(f.t==='rng')$('#o_'+f.k).textContent=fmtN(+S[f.k]);markChanged(f)}markGreen()}
+// what has to be redone after a setting changes
+function afterChange(keys){
+ if(keys.some(k=>k==='c1'||k==='c2'))updColors();
+ if(keys.some(k=>k==='resQ'||k==='shape'))setRes();
+ else if(keys.some(k=>['useBg','bgc','fit','blur'].includes(k)))buildBg();
+ if(keys.includes('smooth')&&an)an.smoothingTimeConstant=S.smooth;
+ if(keys.includes('bars'))buildMap();
+ markGreen();store.set('av-settings',S)}
+function resetKeys(keys){for(const k of keys)S[k]=DEF[k];afterChange(keys);syncUI()}
+$('#controls').addEventListener('click',e=>{
+ const r=e.target.closest('[data-reset]');if(r){e.preventDefault();resetKeys([r.dataset.reset]);return}
+ const sec=e.target.closest('[data-sec]');if(sec){e.preventDefault();resetKeys(SECTIONS[+sec.dataset.sec]);say('Section reset to defaults.')}});
+$('#controls').addEventListener('dblclick',e=>{if(e.target.type==='range')resetKeys([e.target.id.slice(2)])});
 function applyAll(){updColors();setRes();if(an)an.smoothingTimeConstant=S.smooth;buildMap();store.set('av-settings',S);syncUI()}
 $('#controls').addEventListener('input',e=>{
  const k=e.target.id.slice(2),f=FIELDS.find(x=>x.k===k);if(!f)return;
  S[k]=f.t==='rng'?parseFloat(e.target.value):f.t==='chk'?e.target.checked:e.target.value;
  if(f.t==='rng')$('#o_'+k).textContent=fmtN(S[k]);
- if(k==='c1'||k==='c2')updColors();
- if(k==='resQ'||k==='shape')setRes();
- if(['useBg','bgc','fit','blur'].includes(k))buildBg();
- if(k==='smooth'&&an)an.smoothingTimeConstant=S.smooth;
- if(k==='bars')buildMap();
- markGreen();
- store.set('av-settings',S);
+ markChanged(f);afterChange([k]);
 });
 function renderLooks(){
  $('#presets').innerHTML=Object.keys(PRESETS).map(n=>`<button data-p="${esc(n)}">${esc(n)}</button>`).join('');
