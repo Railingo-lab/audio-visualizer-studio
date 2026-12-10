@@ -184,6 +184,13 @@ const SCHEMA=[
  {k:'edge',l:'Bottom edge effect',t:'sel',o:{none:'None',fire:'Flames',waves:'Water waves'},d:'none'},
  {k:'edgeH',l:'Edge height',t:'rng',min:.15,max:1.2,step:.01,d:.45},
  {k:'edgeCol',l:'Edge colours',t:'sel',o:{natural:'Natural (fire orange, ocean blue)',look:'Use the look colours'},d:'natural'},
+ ['Smoke and fog'],
+ {k:'fogType',l:'Smoke or fog',t:'sel',o:{none:'None',fog:'Low fog (rolls along the ground)',smoke:'Rising smoke',mist:'Drifting mist (whole screen)'},d:'none'},
+ {k:'fogAmt',l:'Thickness',t:'rng',min:.05,max:1,step:.01,d:.5},
+ {k:'fogSpeed',l:'Speed',t:'rng',min:.1,max:3,step:.05,d:1},
+ {k:'fogCol',l:'Colour',t:'sel',o:{white:'White',grey:'Dark smoke',c1:'Colour 1',c2:'Colour 2'},d:'white'},
+ {k:'fogLayer',l:'Where it sits',t:'sel',o:{front:'In front of the visualizer',back:'Behind the visualizer'},d:'front'},
+ {k:'fogBeat',l:'Swells on the beat',t:'chk',d:true},
  ['Rain on the window'],
  {k:'rainAmt',l:'Drops on the glass (0 = off)',t:'rng',min:0,max:1,step:.01,d:0},
  {k:'rainSize',l:'Drop size',t:'rng',min:.4,max:2.5,step:.05,d:1},
@@ -268,7 +275,7 @@ const PRESETS={
 // Every look except Green screen starts from the defaults, so background, vignette and progress bar come back.
 // Text, export settings and screen shake are kept as you set them.
 const KEEP=['title','artist','font','tpos','tcol','resQ','shape','fps','quality','mute','shake','shakeSrc','shakeThr','shakeRot',
- 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed','edge','edgeH','edgeCol','rainAmt','rainSize','rainRun','rainBeat','rainFog','lyrLines','fgSize','fgX','fgY','fgPulse','fgGlow','fgGlowCol','fgFront'];
+ 'flash','flashCol','beatColor','lyrPos','lyrSize','logoPos','logoSize','logoAlpha','engine','clipStart','clipEnd','fadeIn','fadeOut','bgvSpeed','edge','edgeH','edgeCol','rainAmt','rainSize','rainRun','rainBeat','rainFog','fogType','fogAmt','fogSpeed','fogCol','fogLayer','fogBeat','lyrLines','fgSize','fgX','fgY','fgPulse','fgGlow','fgGlowCol','fgFront'];
 // the settings a look change during the song is allowed to switch
 const VISKEYS=['style','style2','cmode','c1','c2','glow','posY','size','width','thick','pulse','trail','trailZoom','trailSpin','pshape','pfrom','psize','pspin','coverShape','band1','band2'];
 const lookFrom=L=>Object.fromEntries(Object.entries(L).filter(([k])=>!KEEP.includes(k)&&k in DEF));
@@ -629,6 +636,7 @@ function drawCore(t){
   if(S.shakeRot)ctx.rotate(Math.sin(ph*.97)*kick*S.shake*.035);ctx.translate(-W/2,-H/2)}
  const z=1+bass*S.zoom*.12+S.shake*.1;ctx.drawImage(bgc,W/2-W*z/2,H/2-H*z/2,W*z,H*z);
  if(S.useBg&&bgImg&&S.dark){ctx.fillStyle=`rgba(0,0,0,${S.dark})`;ctx.fillRect(0,0,W,H)}
+ if(S.fogLayer==='back')drawFog(f);
  lc.clearRect(0,0,W,H);for(const[st,bd]of[[S.style,S.band1],[S.style2,S.band2]])if(DRAW[st]){const kd=d,kb=bass;if(bd&&bd!=='all')bandSwap(bd);lc.save();try{DRAW[st](lc,f)}finally{lc.restore();d=kd;bass=kb}}
  // echo trails: last frame, slightly zoomed and turned, fades under the new one
  let out=layer;
@@ -641,7 +649,7 @@ function drawCore(t){
  const img=coverImg||(S.useBg?bgImg:null);
  if(S.cover&&img&&(ROUND.has(S.style)||ROUND.has(S.style2))){ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);ctx.scale(coverR,coverR);ctx.clip(SHAPE_PATHS[S.coverShape]||SHAPE_PATHS.circle);
   const[iw,ih]=dims(img),s=Math.min(iw,ih),B=1.2;if(s)ctx.drawImage(img,(iw-s)/2,(ih-s)/2,s,s,-B,-B,2*B,2*B);ctx.restore()}
- drawFg(f);drawEdge(f);
+ drawFg(f);if(S.fogLayer!=='back')drawFog(f);drawEdge(f);
  ctx.restore();
  fadeStep();drawRain(f);
  if(S.vig){ctx.fillStyle=vigG;ctx.fillRect(0,0,W,H)}
@@ -661,6 +669,29 @@ function drawFg(f){
   ctx.save();if(S.fgGlow>0){ctx.shadowColor=S.fgGlowCol==='white'?'#fff':S.fgGlowCol==='c1'?S.c1:S.c2;ctx.shadowBlur=U*.035*S.fgGlow*(.25+bass*1.8*S.pulse+kick*.6);ctx.drawImage(fgImg,x,y,w,h)}
   ctx.drawImage(fgImg,x,y,w,h);ctx.restore()}}
  if(S.fgFront!=='none'&&DRAW[S.fgFront]){const kP=P,kB=BUB;P=PF;BUB=BF;ctx.save();try{DRAW[S.fgFront](ctx,f)}finally{ctx.restore();PF=P;BF=BUB;P=kP;BUB=kB}}}
+// smoke and fog: soft lumpy cloud sprites that drift, rise or roll; tinted copies are cached per colour
+let FOG=[],fogSpr=null,fogTint={},fogKind='';
+function makeFogSprites(){fogSpr=[];for(let v=0;v<4;v++){const c=off(256,256),x=c.getContext('2d');
+ for(let i=0;i<14;i++){const a=Math.random()*6.3,dd=Math.random()*55,px=128+Math.cos(a)*dd,py=128+Math.sin(a)*dd,r=40+Math.random()*50,g=x.createRadialGradient(px,py,0,px,py,r);
+  g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(.6,'rgba(255,255,255,.08)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,256,256)}fogSpr.push(c)}}
+function fogSprite(v,colr){const key=v+colr;if(fogTint[key])return fogTint[key];const c=off(256,256),x=c.getContext('2d');x.drawImage(fogSpr[v],0,0);x.globalCompositeOperation='source-in';x.fillStyle=colr;x.fillRect(0,0,256,256);return fogTint[key]=c}
+function newPuff(kind,spread){const sp=S.fogSpeed*k,rnd=Math.random;
+ if(kind==='fog')return{x:rnd()*W*1.2-W*.1,y:H*(.86+rnd()*.24),s:U*(.25+rnd()*.3),vx:(rnd()<.5?-1:1)*(.15+rnd()*.35)*sp,vy:(rnd()-.5)*.05*sp,g:1,age:spread?rnd()*600:0,life:600+rnd()*500,v:rnd()*4|0,rot:rnd()*6.3,vr:(rnd()-.5)*.002};
+ if(kind==='smoke'){const s0=U*(.12+rnd()*.15);return{x:rnd()*W,y:spread?H*(.3+rnd()*.8):H+s0*.3,s:s0,vx:(rnd()-.5)*.4*sp,vy:-(.6+rnd()*.9)*sp,g:1.0025,age:spread?rnd()*400:0,life:420+rnd()*300,v:rnd()*4|0,rot:rnd()*6.3,vr:(rnd()-.5)*.006}}
+ return{x:rnd()*W*1.3-W*.15,y:rnd()*H,s:U*(.5+rnd()*.5),vx:(rnd()<.5?-1:1)*(.1+rnd()*.25)*sp,vy:(rnd()-.5)*.08*sp,g:1.0003,age:spread?rnd()*900:0,life:900+rnd()*600,v:rnd()*4|0,rot:rnd()*6.3,vr:(rnd()-.5)*.0015}}
+function drawFog(f){const kind=S.fogType;if(kind==='none'||thumbMode){if(FOG.length)FOG=[];return}
+ if(!fogSpr)makeFogSprites();if(kind!==fogKind){fogKind=kind;FOG=[]}
+ const want=Math.round((kind==='smoke'?45:kind==='fog'?34:18)*(.3+S.fogAmt*.7));
+ if(!FOG.length)for(let i=0;i<want;i++)FOG.push(newPuff(kind,true));
+ else if(FOG.length<want&&Math.random()<.5*f)FOG.push(newPuff(kind,false));
+ const colr=S.fogCol==='grey'?'#2a2a30':S.fogCol==='c1'?S.c1:S.fogCol==='c2'?S.c2:'#e6edf5',swell=S.fogBeat?bass*S.pulse:0,base=(kind==='mist'?.14:kind==='fog'?.22:.3)*(.25+S.fogAmt*1.1);
+ ctx.save();
+ for(let i=FOG.length-1;i>=0;i--){const p=FOG[i];p.age+=f*S.fogSpeed;p.x+=p.vx*f*(1+swell*.8);p.y+=p.vy*f*(1+swell*.8);p.s*=Math.pow(p.g,f*S.fogSpeed);p.rot+=p.vr*f;
+  if(kind==='smoke')p.vx+=Math.sin(T*.7+p.rot*3)*.004*k*f;
+  if(p.age>p.life||p.y<-p.s||p.x<-p.s*1.2||p.x>W+p.s*1.2){FOG.splice(i,1);continue}
+  const fade=Math.sin(Math.PI*Math.min(1,p.age/p.life)),sz=p.s*(1+swell*.15);ctx.globalAlpha=Math.min(1,fade*base*(1+swell*.7));
+  ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot);ctx.drawImage(fogSprite(p.v,colr),-sz,-sz,sz*2,sz*2);ctx.restore()}
+ ctx.restore()}
 // rain on the window: each drop is a little lens showing the scene behind it upside down;
 // big drops run down, swallow the small ones in their way and leave a trail of droplets
 let DROPS=[];const glassC=document.createElement('canvas'),glassX=glassC.getContext('2d');
@@ -945,7 +976,7 @@ async function renderExport(){
   const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);
   const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(acf);
   // start every export from the same state
-  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;PF=[];BF=[];fadeName=undefined;fadeOn=false;DROPS=[];gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
+  fMag.fill(0);d.fill(0);P=[];STARS=[];RH=[];heat=null;BUB=[];rA=null;waveT=0;PF=[];BF=[];fadeName=undefined;fadeOn=false;DROPS=[];FOG=[];gifClock=0;bass=0;kick=0;eAvg=0;flashA=0;hitOn=false;hueOff=0;colKey='';buildMap(sr);
   const s0=Math.floor(t0*sr),s1=Math.floor(t1*sr),dt=1000/fps,started=performance.now();let aPos=s0,tt=1000;last=tt;
   for(let i=0;i<N;i++){
    if(renderCancel)throw new Error('cancel');if(err)throw err;
